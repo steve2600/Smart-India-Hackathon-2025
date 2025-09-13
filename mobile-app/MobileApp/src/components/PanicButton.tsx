@@ -1,0 +1,115 @@
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, Alert, PermissionsAndroid, Animated } from 'react-native';
+import { FAB, Portal, useTheme } from 'react-native-paper';
+import { sendPanicAlert } from '../services/api';
+import Geolocation from 'react-native-geolocation-service';
+
+interface PanicButtonProps {
+    touristId: string;
+}
+
+const PanicButton: React.FC<PanicButtonProps> = ({ touristId }) => {
+    const [loading, setLoading] = React.useState(false);
+    const theme = useTheme();
+    const scaleAnim = useRef(new Animated.Value(1)).current; // Animation value
+
+    useEffect(() => {
+        // Create a pulsating animation
+        Animated.loop(
+            Animated.sequence([
+                Animated.timing(scaleAnim, {
+                    toValue: 1.15,
+                    duration: 700,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(scaleAnim, {
+                    toValue: 1,
+                    duration: 700,
+                    useNativeDriver: true,
+                }),
+            ])
+        ).start();
+    }, [scaleAnim]);
+
+    const handlePanicPress = () => {
+        Alert.alert(
+            'Confirm Panic Alert',
+            'Are you sure you want to send a panic alert? This will immediately share your location with the monitoring team.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'SEND ALERT',
+                    onPress: async () => {
+                        const hasPermission = await requestLocationPermission();
+                        if (!hasPermission) {
+                            Alert.alert('Permission Denied', 'Location permission is required to send a panic alert.');
+                            return;
+                        }
+
+                        setLoading(true);
+                        Geolocation.getCurrentPosition(
+                            async (position) => {
+                                try {
+                                    await sendPanicAlert(touristId, position.coords.latitude, position.coords.longitude);
+                                    Alert.alert('Alert Sent!', 'Your panic alert has been successfully sent. Help is on the way.');
+                                } catch (error) {
+                                    Alert.alert('Error', 'Failed to send panic alert. Please try again.');
+                                } finally {
+                                    setLoading(false);
+                                }
+                            },
+                            (error) => {
+                                setLoading(false);
+                                Alert.alert('Location Error', 'Could not get your current location. Please ensure location services are enabled.');
+                                console.error(error);
+                            },
+                            { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+                        );
+                    },
+                    style: 'destructive',
+                },
+            ],
+            { cancelable: false }
+        );
+    };
+
+    const requestLocationPermission = async () => {
+        try {
+            const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
+            return granted === PermissionsAndroid.RESULTS.GRANTED;
+        } catch (err) {
+            console.warn(err);
+            return false;
+        }
+    };
+
+    return (
+        <Portal>
+            <Animated.View style={[styles.fabContainer, { transform: [{ scale: scaleAnim }] }]}>
+                <FAB
+                    style={styles.fab}
+                    icon="bell-alert"
+                    color="#FFFFFF"
+                    theme={{ colors: { accent: theme.colors.error } }}
+                    onPress={handlePanicPress}
+                    loading={loading}
+                    disabled={loading}
+                    large // Make the FAB larger
+                />
+            </Animated.View>
+        </Portal>
+    );
+};
+
+const styles = StyleSheet.create({
+    fabContainer: {
+        position: 'absolute',
+        right: 30,
+        bottom: 30,
+    },
+    fab: {
+        // The background color is set via the theme prop on the component
+    },
+});
+
+export default PanicButton;
