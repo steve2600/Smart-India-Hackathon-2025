@@ -1,240 +1,433 @@
 const express = require('express');
 const router = express.Router();
 const { getDb } = require('../database');
-const { v4: uuidv4 } = require('uuid'); // For generating unique IDs
+const { v4: uuidv4 } = require('uuid');
 
-// Max speed threshold for anomaly detection (meters per second)
-const MAX_SPEED_THRESHOLD_MPS = 70; // Roughly 250 km/h - adjust as needed
+const MAX_SPEED_THRESHOLD_MPS = 70;
+const ROUTE_DEVIATION_THRESHOLD_METERS = 50000;
+const INACTIVITY_FLAG_THRESHOLD_MS = 15 * 60 * 1000;
+const PROLONGED_INACTIVITY_THRESHOLD_MS = 60 * 60 * 1000;
+const SUDDEN_DROP_OFF_DISTANCE_METERS = 500 * 1000;
 
-// Dummy restricted zones for geo-fencing (latitude, longitude, radius in meters)
-const RESTRICTED_ZONES = [
-    { id: 'zone1', name: 'Restricted Area A', latitude: 34.0522, longitude: -118.2437, radius: 500, color: 'red' },
-    { id: 'zone2', name: 'High-Risk Zone B', latitude: 34.0000, longitude: -118.5000, radius: 1000, color: 'purple' },
-];
+let dynamicGeoFencingZones = [];
 
-// Helper function to calculate distance between two lat/lon points (Haversine formula)
-function getDistance(lat1, lon1, lat2, lon2) {
-    const R = 6371e3; // metres
-    const φ1 = lat1 * Math.PI/180; // φ, λ in radians
-    const φ2 = lat2 * Math.PI/180;
-    const Δφ = (lat2-lat1) * Math.PI/180;
-    const Δλ = (lon2-lon1) * Math.PI/180;
-
-    const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
-              Math.cos(φ1) * Math.cos(φ2) *
-              Math.sin(Δλ/2) * Math.sin(Δλ/2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-
-    const d = R * c; // in metres
-    return d;
-}
-
-// Helper function to calculate safety score based on status
-function calculateSafetyScore(status) {
-    switch (status) {
-        case 'Safe':
-            return 100;
-        case 'Flagged': // Inactivity
-            return 60;
-        case 'Zone Alert': // Geo-fencing
-            return 40;
-        case 'Speed Anomaly':
-            return 20;
-        case 'Panic':
-            return 0;
-        case 'Alert': // Generic alert, if used
-            return 50;
-        default:
-            return 80; // Default for unknown status
-    }
-}
-
-// Dummy blockchain stub for ID verification
-const verifyDigitalId = (id) => {
-    // In a real scenario, this would interact with a blockchain or a digital ID verification service.
-    // For MVP, we'll just simulate success.
-    console.log(`Verifying digital ID: ${id}`);
-    return true; // Always true for MVP
+const CITY_COORDINATES = {
+  delhi: { lat: 28.6139, lon: 77.2090 },
+  mumbai: { lat: 19.0760, lon: 72.8777 },
+  bengaluru: { lat: 12.9716, lon: 77.5946 },
+  jaipur: { lat: 26.9124, lon: 75.7873 },
+  goa: { lat: 15.2993, lon: 74.1240 },
+  agra: { lat: 27.1767, lon: 78.0081 },
+  varanasi: { lat: 25.3176, lon: 82.9739 },
+  kolkata: { lat: 22.5726, lon: 88.3639 },
+  chennai: { lat: 13.0827, lon: 80.2707 }
 };
 
-// Endpoint for user signup
+function getDistance(lat1, lon1, lat2, lon2) {
+  if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return Infinity;
+  const R = 6371e3;
+  const φ1 = (lat1 * Math.PI) / 180;
+  const φ2 = (lat2 * Math.PI) / 180;
+  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function calculateSafetyScore(status) {
+  switch (status) {
+    case 'Safe':
+      return 100;
+    case 'Flagged':
+      return 60;
+    case 'Zone Alert':
+      return 40;
+    case 'Route Deviation':
+      return 30;
+    case 'Speed Anomaly':
+      return 20;
+    case 'Location Anomaly':
+      return 10;
+    case 'Silent':
+      return 5;
+    case 'Panic':
+      return 0;
+    case 'Alert':
+      return 50;
+    default:
+      return 80;
+  }
+}
+
+async function loadGeoFencingZones() {
+  const db = getDb();
+  return new Promise((resolve, reject) => {
+    db.all('SELECT * FROM geofencing_zones', [], (err, rows) => {
+      if (err) {
+        console.error('Error loading geo-fencing zones:', err.message);
+        dynamicGeoFencingZones = [];
+        return reject(err);
+      }
+      dynamicGeoFencingZones = rows || [];
+      console.log(`Loaded ${dynamicGeoFencingZones.length} geo-fencing zones.`);
+      resolve();
+    });
+  });
+}
+
+const verifyDigitalId = (id) => {
+  console.log(`Verifying digital ID: ${id}`);
+  return true;
+};
+
 router.post('/register', (req, res) => {
-    const { name, passport_aadhaar, emergency_contact, trip_itinerary } = req.body;
-
-    if (!name || !passport_aadhaar || !emergency_contact) {
-        return res.status(400).json({ error: 'All fields are required.' });
+  const { name, passport_aadhaar, emergency_contact, trip_itinerary, trip_start_date, trip_end_date } = req.body;
+  if (!name || !passport_aadhaar || !emergency_contact) {
+    return res.status(400).json({ error: 'All fields are required.' });
+  }
+  if (!verifyDigitalId(passport_aadhaar)) {
+    return res.status(400).json({ error: 'Digital ID verification failed.' });
+  }
+  const db = getDb();
+  const id = uuidv4();
+  const last_location_update = Date.now();
+  const safety_score = calculateSafetyScore('Safe');
+  db.run(
+    `INSERT INTO tourists (id, name, passport_aadhaar, emergency_contact, status, last_location_update, safety_score, trip_itinerary, trip_start_date, trip_end_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, name, passport_aadhaar, emergency_contact, 'Safe', last_location_update, safety_score, trip_itinerary || null, trip_start_date || null, trip_end_date || null],
+    function (err) {
+      if (err) {
+        console.error('Error during registration:', err.message);
+        return res.status(500).json({ error: 'Could not register tourist.', details: err.message });
+      }
+      res.status(201).json({ message: 'Tourist registered successfully.', touristId: id });
     }
-
-    if (!verifyDigitalId(passport_aadhaar)) {
-        return res.status(400).json({ error: 'Digital ID verification failed.' });
-    }
-
-    const db = getDb();
-    const id = uuidv4(); // Generate a unique ID for the tourist
-    const last_location_update = Date.now();
-    const safety_score = calculateSafetyScore('Safe'); // Initial score
-
-    db.run(
-        `INSERT INTO tourists (id, name, passport_aadhaar, emergency_contact, status, last_location_update, safety_score, trip_itinerary) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, name, passport_aadhaar, emergency_contact, 'Safe', last_location_update, safety_score, trip_itinerary],
-        function (err) {
-            if (err) {
-                console.error('Error during registration:', err.message);
-                return res.status(500).json({ error: 'Could not register tourist.', details: err.message });
-            }
-            res.status(201).json({ message: 'Tourist registered successfully.', touristId: id });
-        }
-    );
+  );
 });
 
-// Endpoint for panic alerts
 router.post('/panic', (req, res) => {
-    const { touristId, latitude, longitude } = req.body;
-
-    if (!touristId || !latitude || !longitude) {
-        return res.status(400).json({ error: 'Tourist ID, latitude, and longitude are required.' });
-    }
-
-    const db = getDb();
-    const timestamp = Date.now();
-
-    // Log location and timestamp
-    db.run(
-        `INSERT INTO panic_alerts (tourist_id, latitude, longitude, timestamp) VALUES (?, ?, ?, ?)`,
-        [touristId, latitude, longitude, timestamp],
-        function (err) {
-            if (err) {
-                console.error('Error logging panic alert:', err.message);
-                return res.status(500).json({ error: 'Could not log panic alert.', details: err.message });
-            }
-            // Update tourist status to 'Panic' and last location update
-            const newStatus = 'Panic';
-            const safety_score = calculateSafetyScore(newStatus);
-            db.run(
-                `UPDATE tourists SET status = ?, last_location_update = ?, latitude = ?, longitude = ?, safety_score = ? WHERE id = ?`,
-                [newStatus, timestamp, latitude, longitude, safety_score, touristId],
-                function (updateErr) {
-                    if (updateErr) {
-                        console.error('Error updating tourist status for panic:', updateErr.message);
-                    }
-                }
-            );
-            res.status(200).json({ message: 'Panic alert logged successfully.', alertId: this.lastID });
+  const { touristId, latitude, longitude } = req.body;
+  if (!touristId || latitude === undefined || longitude === undefined) {
+    return res.status(400).json({ error: 'Tourist ID, latitude, and longitude are required.' });
+  }
+  const db = getDb();
+  const timestamp = Date.now();
+  db.run(
+    `INSERT INTO panic_alerts (tourist_id, latitude, longitude, timestamp) VALUES (?, ?, ?, ?)`,
+    [touristId, latitude, longitude, timestamp],
+    function (err) {
+      if (err) {
+        console.error('Error logging panic alert:', err.message);
+        return res.status(500).json({ error: 'Could not log panic alert.', details: err.message });
+      }
+      const newStatus = 'Panic';
+      const safety_score = calculateSafetyScore(newStatus);
+      db.run(
+        `UPDATE tourists SET status = ?, last_location_update = ?, latitude = ?, longitude = ?, safety_score = ? WHERE id = ?`,
+        [newStatus, timestamp, latitude, longitude, safety_score, touristId],
+        (updateErr) => {
+          if (updateErr) console.error('Error updating tourist status for panic:', updateErr.message);
         }
-    );
+      );
+      res.status(200).json({ message: 'Panic alert logged successfully.', alertId: this.lastID });
+    }
+  );
 });
 
-// Endpoint for location updates
 router.post('/location', (req, res) => {
-    const { touristId, latitude, longitude } = req.body;
-
-    if (!touristId || latitude === undefined || longitude === undefined) {
-        return res.status(400).json({ error: 'Tourist ID, latitude, and longitude are required.' });
+  const { touristId, latitude, longitude } = req.body;
+  if (!touristId || latitude === undefined || longitude === undefined) {
+    return res.status(400).json({ error: 'Tourist ID, latitude, and longitude are required.' });
+  }
+  const db = getDb();
+  const newTimestamp = Date.now();
+  db.get(`SELECT * FROM tourists WHERE id = ?`, [touristId], (err, tourist) => {
+    if (err) {
+      console.error('DB error fetching tourist:', err.message);
+      return res.status(500).json({ error: 'Database error while fetching tourist.' });
     }
-
-    const db = getDb();
-    const newTimestamp = Date.now();
-
-    db.get(`SELECT latitude, longitude, last_location_update, status FROM tourists WHERE id = ?`, [touristId], (err, row) => {
-        if (err) {
-            console.error('Error fetching previous location for anomaly detection:', err.message);
-            return res.status(500).json({ error: 'Could not fetch previous location.' });
+    if (!tourist) {
+      return res.status(404).json({ error: 'Tourist not found.' });
+    }
+    let newStatus = tourist.status || 'Safe';
+    let anomalyDetected = false;
+    if (tourist.status === 'Panic') {
+      // keep Panic until manual clear, but still update location below
+    } else {
+      const lastLat = tourist.latitude;
+      const lastLon = tourist.longitude;
+      const timeElapsedMs = newTimestamp - (tourist.last_location_update || newTimestamp);
+      const timeElapsedSeconds = Math.max(timeElapsedMs / 1000, 1);
+      if (lastLat != null && lastLon != null) {
+        const distanceMoved = getDistance(lastLat, lastLon, latitude, longitude);
+        if (distanceMoved > SUDDEN_DROP_OFF_DISTANCE_METERS) {
+          newStatus = 'Location Anomaly';
+          anomalyDetected = true;
+          console.log(`Tourist ${touristId} Location Anomaly: moved ${(distanceMoved / 1000).toFixed(1)} km`);
         }
-
-        let currentStatus = row ? row.status : 'Safe'; // Default to Safe if no row or status
-        let newStatus = currentStatus;
-
-        if (row && row.latitude !== null && row.longitude !== null && row.last_location_update !== null) {
-            const prevLat = row.latitude;
-            const prevLon = row.longitude;
-            const prevTimestamp = row.last_location_update;
-
-            const distance = getDistance(prevLat, prevLon, latitude, longitude);
-            const timeElapsedSeconds = (newTimestamp - prevTimestamp) / 1000;
-
-            if (timeElapsedSeconds > 0) {
-                const speed = distance / timeElapsedSeconds; // meters per second
-
-                if (speed > MAX_SPEED_THRESHOLD_MPS) {
-                    newStatus = 'Speed Anomaly';
-                    console.log(`Tourist ${touristId} detected with Speed Anomaly: ${speed.toFixed(2)} m/s`);
-                    // Optionally log this anomaly to panic_alerts or a new anomaly_alerts table
-                }
-            }
+      }
+      if (!anomalyDetected && timeElapsedMs > PROLONGED_INACTIVITY_THRESHOLD_MS) {
+        newStatus = 'Silent';
+        anomalyDetected = true;
+        console.log(`Tourist ${touristId} detected as Silent`);
+      }
+      if (!anomalyDetected) {
+        const lastLatDefined = lastLat != null && lastLon != null;
+        const distance = lastLatDefined ? getDistance(lastLat, lastLon, latitude, longitude) : 0;
+        const speed = distance / timeElapsedSeconds;
+        if (lastLatDefined && speed > MAX_SPEED_THRESHOLD_MPS) {
+          newStatus = 'Speed Anomaly';
+          anomalyDetected = true;
+          console.log(`Tourist ${touristId} Speed Anomaly: ${speed.toFixed(2)} m/s`);
         }
-
-        // --- Geo-fencing Check (only if not already a Speed Anomaly) ---
-        if (newStatus !== 'Speed Anomaly') {
-            let isInRestrictedZone = false;
-            let zoneName = '';
-            for (const zone of RESTRICTED_ZONES) {
-                const distance = getDistance(latitude, longitude, zone.latitude, zone.longitude);
-                if (distance < zone.radius) {
-                    isInRestrictedZone = true;
-                    zoneName = zone.name;
-                    break;
-                }
-            }
-
-            if (isInRestrictedZone) {
-                newStatus = 'Zone Alert';
-                console.log(`Tourist ${touristId} entered restricted zone: ${zoneName}`);
-            } else if (currentStatus === 'Zone Alert') { // Revert from Zone Alert if no longer in zone
-                newStatus = 'Safe';
-                console.log(`Tourist ${touristId} left restricted zone.`);
-            }
+      }
+      if (!anomalyDetected) {
+        const enteredZone = dynamicGeoFencingZones.find(zone => {
+          if (zone.latitude == null || zone.longitude == null || zone.radius == null) return false;
+          const d = getDistance(latitude, longitude, zone.latitude, zone.longitude);
+          return d <= zone.radius;
+        });
+        if (enteredZone) {
+          newStatus = enteredZone.type === 'restricted' ? 'Zone Alert' : 'Zone Alert';
+          anomalyDetected = true;
+          console.log(`Tourist ${touristId} entered zone: ${enteredZone.name || enteredZone.id}`);
         }
-
-        // --- Inactivity Check (only if not already a Speed Anomaly or Zone Alert) ---
-        // This is handled by the setInterval in server.js, so we don't need to duplicate here
-        // However, if the status was previously Flagged (due to inactivity) and now they are moving,
-        // we might want to revert it to Safe, unless a new anomaly is detected.
-        if (newStatus === currentStatus && currentStatus === 'Flagged') {
-             // If they were flagged for inactivity but now sent an update, set to Safe
-             newStatus = 'Safe';
-             console.log(`Tourist ${touristId} is no longer inactive.`);
-        }
-
-        // Calculate safety score based on the final determined status
-        const safety_score = calculateSafetyScore(newStatus);
-
-        // Final update to the database
-        db.run(
-            `UPDATE tourists SET latitude = ?, longitude = ?, last_location_update = ?, status = ?, safety_score = ? WHERE id = ?`,
-            [latitude, longitude, newTimestamp, newStatus, safety_score, touristId],
-            function (updateErr) {
-                if (updateErr) {
-                    console.error('Error updating location and status:', updateErr.message);
-                    return res.status(500).json({ error: 'Could not update location and status.' });
-                }
-                res.status(200).json({ message: 'Location and status updated successfully.', newStatus: newStatus, safetyScore: safety_score, notification: 'You have entered a restricted zone. Please exercise caution.' });
+      }
+      if (!anomalyDetected && tourist.trip_itinerary) {
+        const itinerary = String(tourist.trip_itinerary).toLowerCase().split(/\s*-\s*|\s*,\s*/).map(s => s.trim()).filter(Boolean);
+        const destinationCity = itinerary.length ? itinerary[itinerary.length - 1] : null;
+        if (destinationCity) {
+          const destCoords = CITY_COORDINATES[destinationCity];
+          if (destCoords) {
+            const distanceToDest = getDistance(latitude, longitude, destCoords.lat, destCoords.lon);
+            if (distanceToDest > ROUTE_DEVIATION_THRESHOLD_METERS) {
+              newStatus = 'Route Deviation';
+              anomalyDetected = true;
+              console.log(`Tourist ${touristId} Route Deviation from ${destinationCity}`);
             }
-        );
-    });
+          }
+        }
+      }
+      if (!anomalyDetected && timeElapsedMs > INACTIVITY_FLAG_THRESHOLD_MS) {
+        newStatus = 'Flagged';
+        anomalyDetected = true;
+        console.log(`Tourist ${touristId} flagged due to inactivity`);
+      }
+      const criticalStatuses = ['Panic', 'Location Anomaly', 'Silent'];
+      if (!anomalyDetected && !criticalStatuses.includes(tourist.status)) {
+        newStatus = 'Safe';
+      }
+    }
+    const safety_score = calculateSafetyScore(newStatus);
+    const locationChanged = (tourist.latitude !== latitude) || (tourist.longitude !== longitude);
+    if (newStatus !== tourist.status || locationChanged) {
+      db.run(
+        `UPDATE tourists SET latitude = ?, longitude = ?, last_location_update = ?, status = ?, safety_score = ? WHERE id = ?`,
+        [latitude, longitude, newTimestamp, newStatus, safety_score, touristId],
+        (updateErr) => {
+          if (updateErr) {
+            console.error('Error updating location and status:', updateErr.message);
+            return res.status(500).json({ error: 'Could not update location and status.' });
+          }
+          if (newStatus !== tourist.status) {
+            console.log(`Tourist ${touristId} status changed from ${tourist.status} to ${newStatus}`);
+          }
+          res.status(200).json({ message: 'Location and status updated successfully.', newStatus, safetyScore: safety_score });
+        }
+      );
+    } else {
+      res.status(200).json({ message: 'Location and status already up to date.', newStatus, safetyScore: safety_score });
+    }
+  });
 });
 
-// Endpoint to get all tourists (for dashboard)
 router.get('/tourists', (req, res) => {
-    const db = getDb();
-    db.all('SELECT id, name, status, emergency_contact, last_location_update, latitude, longitude, safety_score, trip_itinerary FROM tourists', [], (err, rows) => {
-        if (err) {
-            console.error('Error fetching tourists:', err.message);
-            return res.status(500).json({ error: 'Could not fetch tourists.', details: err.message });
-        }
-        res.status(200).json(rows);
-    });
+  const db = getDb();
+  db.all(
+    'SELECT id, name, status, emergency_contact, last_location_update, latitude, longitude, safety_score, trip_itinerary, trip_start_date, trip_end_date FROM tourists',
+    [],
+    (err, rows) => {
+      if (err) {
+        console.error('Error fetching tourists:', err.message);
+        return res.status(500).json({ error: 'Could not fetch tourists.', details: err.message });
+      }
+      res.status(200).json(rows);
+    }
+  );
 });
 
-// Endpoint to get all panic alerts (for dashboard)
 router.get('/panic-alerts', (req, res) => {
-    const db = getDb();
-    db.all('SELECT pa.*, t.name as tourist_name FROM panic_alerts pa JOIN tourists t ON pa.tourist_id = t.id', [], (err, rows) => {
-        if (err) {
-            console.error('Error fetching panic alerts:', err.message);
-            return res.status(500).json({ error: 'Could not fetch panic alerts.', details: err.message });
-        }
-        res.status(200).json(rows);
-    });
+  const db = getDb();
+  db.all('SELECT pa.*, t.name as tourist_name FROM panic_alerts pa JOIN tourists t ON pa.tourist_id = t.id', [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching panic alerts:', err.message);
+      return res.status(500).json({ error: 'Could not fetch panic alerts.', details: err.message });
+    }
+    res.status(200).json(rows);
+  });
+});
+
+router.post('/tourists/:id/extend-trip', (req, res) => {
+  const { id } = req.params;
+  const db = getDb();
+  db.run(`UPDATE tourists SET trip_end_date = COALESCE(trip_end_date, 0) + 86400000 WHERE id = ?`, [id], function (err) {
+    if (err) {
+      return res.status(500).json({ error: 'Could not extend trip duration.', details: err.message });
+    }
+    if (this.changes === 0) return res.status(404).json({ error: 'Tourist not found.' });
+    res.status(200).json({ message: 'Trip duration extended successfully.' });
+  });
+});
+
+router.post('/tourists/:id/reduce-trip', (req, res) => {
+  const { id } = req.params;
+  const db = getDb();
+  db.run(`UPDATE tourists SET trip_end_date = COALESCE(trip_end_date, 0) - 86400000 WHERE id = ?`, [id], function (err) {
+    if (err) {
+      return res.status(500).json({ error: 'Could not reduce trip duration.', details: err.message });
+    }
+    if (this.changes === 0) return res.status(404).json({ error: 'Tourist not found.' });
+    res.status(200).json({ message: 'Trip duration reduced successfully.' });
+  });
+});
+
+router.get('/efir/:touristId', (req, res) => {
+  const { touristId } = req.params;
+  const db = getDb();
+  db.get(`SELECT * FROM tourists WHERE id = ?`, [touristId], (err, tourist) => {
+    if (err) {
+      console.error('Error fetching tourist for E-FIR:', err.message);
+      return res.status(500).json({ error: 'Database error while fetching tourist data.' });
+    }
+    if (!tourist) {
+      return res.status(404).json({ error: 'Tourist not found.' });
+    }
+    const report = `
+********************************************************
+*** ELECTRONIC FIRST INFORMATION REPORT (E-FIR)  ***
+********************************************************
+
+Generated On: ${new Date().toISOString()}
+
+--- INCIDENT DETAILS ---
+Incident Type: Missing Person / Tourist in Distress
+Reported By:   Smart Tourist Safety Monitoring System
+Status:        ${tourist.status}
+
+--- TOURIST INFORMATION ---
+Name:              ${tourist.name}
+Tourist ID:        ${tourist.id}
+Passport/Aadhaar:  ${tourist.passport_aadhaar}
+Emergency Contact: ${tourist.emergency_contact}
+Trip Itinerary:    ${tourist.trip_itinerary || 'N/A'}
+
+--- LAST KNOWN INFORMATION ---
+Last Update Time:  ${new Date(tourist.last_location_update || Date.now()).toLocaleString()}
+Last Known Coords: Lat: ${tourist.latitude || 'N/A'}, Lon: ${tourist.longitude || 'N/A'}
+
+--- ACTION REQUIRED ---
+This is an auto-generated report. Immediate investigation is required.
+Please verify the details and initiate standard operating procedures
+for a missing person or tourist in distress.
+
+********************************************************
+`;
+    res.setHeader('Content-Type', 'text/plain');
+    res.setHeader('Content-Disposition', `attachment; filename=EFIR-Report-${tourist.id}.txt`);
+    res.status(200).send(report);
+  });
+});
+
+router.get('/geofencing-zones', (req, res) => {
+  const db = getDb();
+  db.all('SELECT * FROM geofencing_zones', [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching geo-fencing zones:', err.message);
+      return res.status(500).json({ error: 'Could not fetch geo-fencing zones.', details: err.message });
+    }
+    res.status(200).json(rows);
+  });
+});
+
+router.post('/geofencing-zones', (req, res) => {
+  const { name, type, latitude, longitude, radius, color, alert_message } = req.body;
+  if (!name || !type || latitude === undefined || longitude === undefined || radius === undefined) {
+    return res.status(400).json({ error: 'Name, type, latitude, longitude, and radius are required.' });
+  }
+  const db = getDb();
+  const id = uuidv4();
+  db.run(
+    `INSERT INTO geofencing_zones (id, name, type, latitude, longitude, radius, color, alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, name, type, latitude, longitude, radius, color || null, alert_message || null],
+    function (err) {
+      if (err) {
+        console.error('Error creating geo-fencing zone:', err.message);
+        return res.status(500).json({ error: 'Could not create geo-fencing zone.', details: err.message });
+      }
+      loadGeoFencingZones()
+        .then(() => res.status(201).json({ message: 'Geo-fencing zone created successfully.', zoneId: id }))
+        .catch((loadErr) => {
+          console.error('Error reloading zones after creation:', loadErr.message);
+          res.status(201).json({ message: 'Geo-fencing zone created successfully, but failed to reload zones.', zoneId: id });
+        });
+    }
+  );
+});
+
+router.put('/geofencing-zones/:id', (req, res) => {
+  const { id } = req.params;
+  const { name, type, latitude, longitude, radius, color, alert_message } = req.body;
+  if (!name || !type || latitude === undefined || longitude === undefined || radius === undefined) {
+    return res.status(400).json({ error: 'Name, type, latitude, longitude, and radius are required.' });
+  }
+  const db = getDb();
+  db.run(
+    `UPDATE geofencing_zones SET name = ?, type = ?, latitude = ?, longitude = ?, radius = ?, color = ?, alert_message = ? WHERE id = ?`,
+    [name, type, latitude, longitude, radius, color || null, alert_message || null, id],
+    function (err) {
+      if (err) {
+        console.error('Error updating geo-fencing zone:', err.message);
+        return res.status(500).json({ error: 'Could not update geo-fencing zone.', details: err.message });
+      }
+      if (this.changes === 0) {
+        return res.status(404).json({ error: 'Geo-fencing zone not found.' });
+      }
+      loadGeoFencingZones()
+        .then(() => res.status(200).json({ message: 'Geo-fencing zone updated successfully.' }))
+        .catch((loadErr) => {
+          console.error('Error reloading zones after update:', loadErr.message);
+          res.status(200).json({ message: 'Geo-fencing zone updated successfully, but failed to reload zones.' });
+        });
+    }
+  );
+});
+
+router.delete('/geofencing-zones/:id', (req, res) => {
+  const { id } = req.params;
+  const db = getDb();
+  db.run(`DELETE FROM geofencing_zones WHERE id = ?`, [id], function (err) {
+    if (err) {
+      console.error('Error deleting geo-fencing zone:', err.message);
+      return res.status(500).json({ error: 'Could not delete geo-fencing zone.', details: err.message });
+    }
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Geo-fencing zone not found.' });
+    }
+    loadGeoFencingZones()
+      .then(() => res.status(200).json({ message: 'Geo-fencing zone deleted successfully.' }))
+      .catch((loadErr) => {
+        console.error('Error reloading zones after deletion:', loadErr.message);
+        res.status(200).json({ message: 'Geo-fencing zone deleted successfully, but failed to reload zones.' });
+      });
+  });
 });
 
 module.exports = router;
+module.exports.loadGeoFencingZones = loadGeoFencingZones;
+
+loadGeoFencingZones().catch(() => {
+  console.warn('Initial load of geo-fencing zones failed; continuing with empty zone list.');
+});

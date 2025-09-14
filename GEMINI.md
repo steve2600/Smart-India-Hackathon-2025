@@ -1,70 +1,85 @@
-# Project: Smart Tourist Safety Monitoring App
+# Project Overview
 
-## Project Overview
+This project is a "Smart Tourist Safety Monitoring App" designed to enhance the safety of tourists. It consists of three main components: a backend server, a web-based dashboard, and a mobile application. The entire stack is built using JavaScript/TypeScript.
 
-This project is a comprehensive safety monitoring system for tourists, designed to provide peace of mind and a rapid response mechanism in case of emergencies. It consists of three main components:
-
-1.  **Backend (Node.js/Express):** The central server that manages all data and logic. It uses a SQLite database to store information about tourists, their locations, and any panic alerts. It exposes a REST API for the mobile and web clients. Key features include user registration, panic alert logging, and basic anomaly detection (flagging users for inactivity or excessive speed).
-
-2.  **Web Dashboard (React/TypeScript):** A monitoring interface for authorities or support staff. It displays a real-time list of all registered tourists, their current safety status (e.g., Safe, Panic, Flagged), and a map that visualizes the locations of panic alerts. The dashboard is built with Material-UI for the component library and Leaflet for the map.
-
-3.  **Mobile App (React Native):** The client application for tourists. It allows them to register for the service and, most importantly, features a prominent "Panic Button" to send an immediate alert with their live location to the backend. It also includes geo-fencing capabilities to warn users if they enter a pre-defined restricted zone.
-
-The architecture is a classic client-server model where the mobile app and web dashboard act as clients to the central Node.js backend.
-
-## Building and Running
-
-Each component of the project must be run separately.
+## Components
 
 ### 1. Backend
 
-The backend server must be running for the dashboard and mobile app to function.
+*   **Description:** A Node.js application using the Express framework. It serves as the central API for the system, handling user registration, panic alerts, and providing data to the dashboard. It uses a SQLite database for data persistence.
+*   **Location:** `C:/Smart India Hackathon/backend`
+*   **Key Technologies:** Node.js, Express, SQLite, cors, node-fetch, uuid.
 
-```bash
-# Navigate to the backend directory
-cd backend
+### 2. Dashboard
 
-# Install dependencies
-npm install
-
-# Start the server (runs on http://localhost:3002 by default)
-npm start
-```
-
-### 2. Web Dashboard
-
-```bash
-# Navigate to the dashboard directory
-cd dashboard/dashboard
-
-# Install dependencies
-npm install
-
-# Start the development server (runs on http://localhost:3000 or next available port)
-npm start
-```
+*   **Description:** A React web application built with Create React App and written in TypeScript. It provides a user interface for monitoring tourists, likely displaying their locations on a map, showing panic alerts, and listing registered users.
+*   **Location:** `C:/Smart India Hackathon/dashboard/dashboard`
+*   **Key Technologies:** React, TypeScript, Material-UI, Leaflet (for maps).
 
 ### 3. Mobile App
 
-```bash
-# Navigate to the mobile app directory
-cd mobile-app/MobileApp
+*   **Description:** A cross-platform mobile application built with React Native and written in TypeScript. This app is intended for tourists to carry with them. It allows them to register, send their location data, and trigger a panic button in case of an emergency.
+*   **Location:** `C:/Smart India Hackathon/mobile-app/MobileApp`
+*   **Key Technologies:** React Native, TypeScript, React Native Paper (for UI), React Native Geolocation Service.
 
-# Install dependencies
-npm install
+# Building and Running
 
-# Run on an Android emulator/device
-npx react-native run-android
+Each component of the project has its own set of commands and dependencies.
 
-# Run on an iOS simulator/device
-npx react-native run-ios
-```
+## Backend
 
-**TODO:** The API base URL is hardcoded in `dashboard/dashboard/src/services/api.ts` and `mobile-app/MobileApp/src/services/api.ts`. These should be moved to environment variables for better configuration management.
+1.  **Navigate to the directory:**
+    ```bash
+    cd "C:/Smart India Hackathon/backend"
+    ```
+2.  **Install dependencies:**
+    ```bash
+    npm install
+    ```
+3.  **Run the server:**
+    ```bash
+    npm start
+    ```
+    *(Note: You might need to add `"start": "node server.js"` to the `scripts` section of `C:/Smart India Hackathon/backend/package.json`)*
 
-## Development Conventions
+## Dashboard
 
-*   **Backend:** The backend is written in JavaScript (ES6) using Express.js. It follows a standard routing pattern, with API logic separated into the `routes` directory. Database interactions are handled via the `sqlite3` library.
-*   **Frontend (Dashboard):** The dashboard is a modern React application written in TypeScript. It uses functional components with hooks. Styling is managed using Material-UI (MUI), primarily with the `sx` prop. API interactions are centralized in the `src/services/api.ts` file.
-*   **Frontend (Mobile):** The mobile app is built with React Native and uses functional components. It leverages native device capabilities like GPS through libraries such as `react-native-geolocation-service` and handles permissions with `react-native-permissions`.
-*   **API:** The REST API uses JSON for data exchange. Key endpoints include `/api/register`, `/api/panic`, `/api/location`, `/api/tourists`, and `/api/panic-alerts`.
+1.  **Navigate to the directory:**
+    ```bash
+    cd "C:/Smart India Hackathon/dashboard/dashboard"
+    ```
+2.  **Install dependencies:**
+    ```bash
+    npm install
+    ```
+3.  **Run the application:**
+    ```bash
+    npm start
+    ```
+
+## Mobile App
+
+1.  **Navigate to the directory:**
+    ```bash
+    cd "C:/Smart India Hackathon/mobile-app/MobileApp"
+    ```
+2.  **Install dependencies:**
+    ```bash
+    npm install
+    ```
+3.  **Run the application:**
+    *   **For Android:**
+        ```bash
+        npm run android
+        ```
+    *   **For iOS:**
+        ```bash
+        npm run ios
+        ```
+
+# Development Conventions
+
+*   **Language:** The entire project is written in JavaScript/TypeScript.
+*   **Package Management:** Each component uses `npm` for package management.
+*   **API:** The backend provides a RESTful API for the frontend components to consume.
+*   **Styling:** The dashboard uses Material-UI, and the mobile app uses React Native Paper, suggesting a preference for Material Design.

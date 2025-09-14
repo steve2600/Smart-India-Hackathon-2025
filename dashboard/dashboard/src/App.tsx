@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import TouristList from './components/TouristList';
 import MapComponent from './components/MapComponent';
-import { fetchTourists, fetchPanicAlerts, Tourist, PanicAlert } from './services/api';
+import AddZoneForm from './components/AddZoneForm';
+import ZoneManagementDialog from './components/ZoneManagementDialog'; // Import ZoneManagementDialog
+import { fetchTourists, fetchPanicAlerts, fetchGeoFencingZones, Tourist, PanicAlert, GeoFencingZone } from './services/api';
 import {
     AppBar,
     Box,
@@ -10,20 +12,23 @@ import {
     CssBaseline,
     Toolbar,
     Typography,
-    Alert as MuiAlert
+    Alert as MuiAlert,
+    Button
 } from '@mui/material';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import SecurityIcon from '@mui/icons-material/Security';
+import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt';
+import SettingsIcon from '@mui/icons-material/Settings'; // Icon for manage zones button
 
 // A simple theme for a modern look
 const theme = createTheme({
     palette: {
         mode: 'light',
         primary: {
-            main: '#1976d2', // A standard blue
+            main: '#1976d2',
         },
         secondary: {
-            main: '#dc004e', // A standard pink
+            main: '#dc004e',
         },
         background: {
             default: '#f4f7f6',
@@ -40,49 +45,85 @@ function App() {
     const [panicAlerts, setPanicAlerts] = useState<PanicAlert[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [selectedTouristLocation, setSelectedTouristLocation] = useState<[number, number] | null>(null);
+    const [selectedTouristId, setSelectedTouristId] = useState<string | null>(null);
+    const [geoFencingZones, setGeoFencingZones] = useState<GeoFencingZone[]>([]);
+    const [selectedZoneLocation, setSelectedZoneLocation] = useState<[number, number] | null>(null);
+    const [openAddZoneDialog, setOpenAddZoneDialog] = useState(false);
+    const [openManageZonesDialog, setOpenManageZonesDialog] = useState(false); // State for manage zones dialog
+
+    const handleViewTouristOnMap = (latitude: number, longitude: number) => {
+        setSelectedTouristLocation([latitude, longitude]);
+    };
+
+    const handleViewZoneOnMap = (latitude: number, longitude: number) => {
+        setSelectedZoneLocation([latitude, longitude]);
+    };
+
+    const handleMarkerClick = (touristId: string) => {
+        setSelectedTouristId(touristId);
+    };
+
+    const handleClearSelection = () => {
+        setSelectedTouristId(null);
+    };
+
+    const refreshData = async () => {
+        try {
+            const [touristsData, alertsData, zonesData] = await Promise.all([
+                fetchTourists(),
+                fetchPanicAlerts(),
+                fetchGeoFencingZones(),
+            ]);
+            setTourists(touristsData);
+            setPanicAlerts(alertsData);
+            setGeoFencingZones(zonesData);
+            setError(null);
+        } catch (err: any) {
+            console.error("Data fetch failed:", err);
+            setError('Failed to fetch data. Please ensure the backend server is running and accessible.');
+        }
+    };
 
     useEffect(() => {
-        // Function for the initial data fetch
-        const initialFetch = async () => {
-            try {
-                const [touristsData, alertsData] = await Promise.all([
-                    fetchTourists(),
-                    fetchPanicAlerts(),
-                ]);
-                setTourists(touristsData);
-                setPanicAlerts(alertsData);
-                setError(null); // Clear any previous errors
-            } catch (err: any) {
-                console.error("Initial data fetch failed:", err);
-                setError('Failed to fetch data. Please ensure the backend server is running and accessible.');
-            } finally {
-                // This is guaranteed to run and will stop the initial spinner
-                setLoading(false);
-            }
-        };
+        setLoading(true);
+        refreshData().finally(() => setLoading(false));
 
-        initialFetch();
-
-        // Set up polling for subsequent updates
-        const interval = setInterval(async () => {
-            try {
-                const [touristsData, alertsData] = await Promise.all([
-                    fetchTourists(),
-                    fetchPanicAlerts(),
-                ]);
-                setTourists(touristsData);
-                setPanicAlerts(alertsData);
-                setError(null); // Clear error on successful poll
-            } catch (err: any) {
-                console.error("Polling failed:", err);
-                // If polling fails, we can set an error but we don't want to show the main loader again
-                setError('Failed to update data. The backend may be temporarily unavailable.');
-            }
-        }, 10000);
+        // Set up polling
+        const interval = setInterval(refreshData, 10000);
 
         // Cleanup interval on component unmount
         return () => clearInterval(interval);
-    }, []); // Empty dependency array ensures this effect runs only once
+    }, []);
+
+    const handleOpenAddZoneDialog = () => {
+        setOpenAddZoneDialog(true);
+    };
+
+    const handleCloseAddZoneDialog = () => {
+        setOpenAddZoneDialog(false);
+    };
+
+    const handleZoneAdded = () => {
+        refreshData();
+    };
+
+    // Removed handleZoneDeleted as it's no longer passed to MapComponent
+    // const handleZoneDeleted = () => {
+    //     refreshData();
+    // };
+
+    const handleOpenManageZonesDialog = () => {
+        setOpenManageZonesDialog(true);
+    };
+
+    const handleCloseManageZonesDialog = () => {
+        setOpenManageZonesDialog(false);
+    };
+
+    const handleZonesUpdated = () => { // Callback for any update from ZoneManagementDialog
+        refreshData();
+    };
 
     return (
         <ThemeProvider theme={theme}>
@@ -94,6 +135,21 @@ function App() {
                         <Typography component="h1" variant="h6" color="inherit" noWrap sx={{ flexGrow: 1 }}>
                             Smart Tourist Safety Dashboard
                         </Typography>
+                        <Button
+                            color="inherit"
+                            startIcon={<AddLocationAltIcon />}
+                            onClick={handleOpenAddZoneDialog}
+                            sx={{ mr: 1 }}
+                        >
+                            Add Zone
+                        </Button>
+                        <Button
+                            color="inherit"
+                            startIcon={<SettingsIcon />}
+                            onClick={handleOpenManageZonesDialog}
+                        >
+                            Manage Zones
+                        </Button>
                     </Toolbar>
                 </AppBar>
                 <Box
@@ -119,20 +175,39 @@ function App() {
                                 gridTemplateColumns: { xs: '1fr', md: '50% 1fr' },
                                 gap: 3,
                                 width: '100%',
-                                // Set a height for the grid that accounts for the app bar and container margins
                                 height: { md: 'calc(100vh - 64px - 64px)' }
                             }}>
-                                <Box sx={{ overflow: 'auto' }}> {/* Make tourist list scrollable */}
-                                    <TouristList tourists={tourists} />
+                                <Box sx={{ overflow: 'auto' }}>
+                                    <TouristList tourists={tourists} onViewOnMap={handleViewTouristOnMap} selectedTouristId={selectedTouristId} onClearSelection={handleClearSelection} onRefreshTourists={refreshData} />
                                 </Box>
-                                <Box> {/* Map container will stretch automatically */}
-                                    <MapComponent alerts={panicAlerts} tourists={tourists} />
+                                <Box>
+                                    <MapComponent
+                                        alerts={panicAlerts}
+                                        tourists={tourists}
+                                        geoFencingZones={geoFencingZones}
+                                        selectedTouristLocation={selectedTouristLocation}
+                                        selectedZoneLocation={selectedZoneLocation}
+                                        onFlyToComplete={() => { setSelectedTouristLocation(null); setSelectedZoneLocation(null); }}
+                                        onMarkerClick={handleMarkerClick}
+                                        onZoneClick={handleViewZoneOnMap}
+                                        // onZoneDeleted={handleZoneDeleted} // Removed prop
+                                    />
                                 </Box>
                             </Box>
                         )}
                     </Container>
                 </Box>
             </Box>
+            <AddZoneForm
+                open={openAddZoneDialog}
+                onClose={handleCloseAddZoneDialog}
+                onZoneAdded={handleZoneAdded}
+            />
+            <ZoneManagementDialog
+                open={openManageZonesDialog}
+                onClose={handleCloseManageZonesDialog}
+                onZonesUpdated={handleZonesUpdated}
+            />
         </ThemeProvider>
     );
 }

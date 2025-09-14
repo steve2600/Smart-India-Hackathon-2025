@@ -1,0 +1,38 @@
+# Node.js
+node_modules
+npm-debug.log
+.env
+
+# Backend specific
+backend/node_modules/
+backend/tourist_safety.db # Ignore the SQLite database file
+backend/*.db # Ignore all .db files in backend
+
+# Dashboard specific
+dashboard/dashboard/node_modules/
+dashboard/dashboard/build/
+dashboard/dashboard/src/types/ # Ignore generated types or old types
+
+# Mobile App specific
+mobile-app/MobileApp/node_modules/
+mobile-app/MobileApp/android/
+mobile-app/MobileApp/ios/build/
+mobile-app/MobileApp/ios/Pods/
+mobile-app/MobileApp/ios/.xcode.env.local
+mobile-app/MobileApp/ios/*.xcworkspace
+mobile-app/MobileApp/ios/build/
+mobile-app/MobileApp/ios/DerivedData/
+mobile-app/MobileApp/ios/Podfile.lock
+
+# Python specific
+*.pyc
+__pycache__/
+.Python
+venv/
+.venv/
+
+# IDEs and other
+.vscode/
+.idea/
+*.log
+*.swp

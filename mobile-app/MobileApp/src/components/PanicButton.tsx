@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Alert, PermissionsAndroid, Animated } from 'react-native';
+import { StyleSheet, Alert, Animated } from 'react-native';
+import { request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import { FAB, Portal, useTheme } from 'react-native-paper';
 import { sendPanicAlert } from '../services/api';
 import Geolocation from 'react-native-geolocation-service';
@@ -75,8 +76,8 @@ const PanicButton: React.FC<PanicButtonProps> = ({ touristId }) => {
 
     const requestLocationPermission = async () => {
         try {
-            const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
-            return granted === PermissionsAndroid.RESULTS.GRANTED;
+            const result = await request(PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION);
+            return result === RESULTS.GRANTED;
         } catch (err) {
             console.warn(err);
             return false;

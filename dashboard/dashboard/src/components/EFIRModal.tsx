@@ -23,11 +23,10 @@ const EFIRModal: React.FC<EFIRModalProps> = ({ open, onClose, tourist }) => {
         return null;
     }
 
-    const handleSimulateSubmit = () => {
-        console.log(`Simulating E-FIR submission for Tourist ID: ${tourist.id}, Name: ${tourist.name}`);
-        // In a real scenario, this would send data to a backend endpoint
-        // and handle the response.
-        alert(`E-FIR simulated for ${tourist.name}. Check console for details.`);
+    const handleGenerateReport = () => {
+        if (!tourist) return;
+        // The backend endpoint will trigger a file download directly
+        window.location.href = `http://localhost:3002/api/efir/${tourist.id}`;
         onClose();
     };
 
@@ -68,8 +67,8 @@ const EFIRModal: React.FC<EFIRModalProps> = ({ open, onClose, tourist }) => {
                 <Button onClick={onClose} color="primary">
                     Cancel
                 </Button>
-                <Button onClick={handleSimulateSubmit} color="error" variant="contained">
-                    Simulate E-FIR Submission
+                <Button onClick={handleGenerateReport} color="error" variant="contained">
+                    Generate & Download Report
                 </Button>
             </DialogActions>
         </Dialog>
