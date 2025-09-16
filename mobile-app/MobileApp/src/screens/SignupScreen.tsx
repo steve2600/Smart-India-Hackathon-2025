@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Alert, Platform, StatusBar, Animated } from 'react-native';
-import { TextInput, Button, Card, Title, Paragraph, Surface } from 'react-native-paper';
+import { TextInput, Button, Card, Title, Paragraph, Surface, Appbar } from 'react-native-paper'; // Added Appbar
 import { registerTourist } from '../services/api';
 import { useTranslation } from 'react-i18next';
+import { useNavigation } from '@react-navigation/native'; // Import useNavigation
+import LanguageSwitcher from '../components/LanguageSwitcher'; // Import LanguageSwitcher
 
-interface SignupScreenProps {
-    onSignupSuccess: (touristId: string) => void;
-}
+// Removed SignupScreenProps interface as onSignupSuccess is no longer a prop
 
-const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
+const SignupScreen: React.FC = () => { // Removed onSignupSuccess from props
     const { t } = useTranslation();
+    const navigation = useNavigation(); // Initialize useNavigation
     const [name, setName] = useState('');
     const [passportAadhaar, setPassportAadhaar] = useState('');
     const [emergencyContact, setEmergencyContact] = useState('');
@@ -57,7 +58,8 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
 
             const data = await registerTourist(name, passportAadhaar, emergencyContact, tripItinerary, trip_start_date, trip_end_date);
             Alert.alert(t('signup.registration_successful_title'), t('signup.registration_successful_message'));
-            onSignupSuccess(data.touristId);
+            // Navigate to Home screen with touristId
+            navigation.navigate('Home', { touristId: data.touristId });
         } catch (error: any) {
             Alert.alert(t('signup.registration_failed_title'), error.message || t('signup.registration_failed_message'));
         } finally {
@@ -69,10 +71,10 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
         <View style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor="#1F2937" />
             
-            <View style={styles.header}>
-                <Title style={styles.headerTitle}>{t('signup.title')}</Title>
-                <Paragraph style={styles.headerSubtitle}>{t('signup.subtitle')}</Paragraph>
-            </View>
+            <Appbar.Header>
+                <Appbar.Content title={t('signup.appbar_title')} />
+                <LanguageSwitcher />
+            </Appbar.Header>
 
             <Animated.View style={[
                 styles.content,

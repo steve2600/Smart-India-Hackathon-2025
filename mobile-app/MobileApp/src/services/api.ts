@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://10.98.24.57:3002/api'; // Backend IP address
+const API_BASE_URL = 'http://localhost:3002/api'; // Backend IP address
 
 export const registerTourist = async (name: string, passportAadhaar: string, emergencyContact: string, tripItinerary: string, trip_start_date: number, trip_end_date: number) => {
     try {
@@ -131,6 +131,35 @@ export const fetchGeoFencingZones = async (): Promise<GeoFencingZone[]> => {
         return response.json();
     } catch (error) {
         console.error('Error fetching geo-fencing zones:', error);
+        throw error;
+    }
+};
+
+export const getLLMResponse = async (message: string) => {
+    const OPENAI_API_KEY = 'YOUR_OPENAI_API_KEY'; // <<< REPLACE WITH YOUR ACTUAL API KEY
+
+    try {
+        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${OPENAI_API_KEY}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                model: 'gpt-4o-mini', // Or another suitable model
+                messages: [{ role: 'user', content: message }],
+            }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error?.message || 'Failed to get LLM response');
+        }
+
+        return data.choices[0].message.content;
+    } catch (error) {
+        console.error('Error getting LLM response:', error);
         throw error;
     }
 };

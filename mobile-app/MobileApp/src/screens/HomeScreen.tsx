@@ -1,12 +1,14 @@
 import React, { useEffect, useState, useRef } from 'react';
 // import BackgroundFetch from "react-native-background-fetch";
 import { View, Text, StyleSheet, Alert, Platform, StatusBar, Dimensions, Animated } from 'react-native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Button,
   ActivityIndicator,
   useTheme,
   IconButton,
   Surface,
+  Appbar, // Import Appbar
 } from 'react-native-paper';
 import Geolocation from 'react-native-geolocation-service';
 import { request, PERMISSIONS } from 'react-native-permissions';
@@ -15,13 +17,12 @@ import PanicButton from '../components/PanicButton';
 import MapView, { Marker } from 'react-native-maps';
 import { useTranslation } from 'react-i18next';
 
-interface HomeScreenProps {
-  touristId: string;
-}
-
 const { width } = Dimensions.get('window');
 
-const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
+const HomeScreen: React.FC = () => {
+  const navigation = useNavigation();
+  const route = useRoute(); // Get route object
+  const { touristId } = route.params as { touristId: string }; // Extract touristId from route params
   const { t } = useTranslation();
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -114,19 +115,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
       if (timerInterval) clearInterval(timerInterval);
     };
   }, [tripEndDate]);
-
-  useEffect(() => {
-    const fetchZones = async () => {
-      try {
-        const zones = await fetchGeoFencingZones();
-        setGeoFencingZones(zones);
-      } catch (err) {
-        console.error('Error fetching geofencing zones:', err);
-      }
-    };
-
-    fetchZones();
-  }, []);
 
   useEffect(() => {
     /*
@@ -243,6 +231,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
       Geolocation.clearWatch(watchId);
     };
   }, [touristId, isLoading]); // Added isLoading to dependencies
+
+  const handleLogout = () => {
+    navigation.navigate('Signup'); // Navigate back to Signup screen
+  };
 
   const handleShareLocation = () => {
     Alert.alert(
@@ -503,6 +495,19 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
             {t('home.share_safety_id')}
           </Button>
 
+          <Button
+            icon="magnify"
+            mode="contained"
+            onPress={() => navigation.navigate('TouristSearch')}
+            style={styles.searchButton}
+            labelStyle={styles.searchButtonText}
+            contentStyle={styles.searchButtonContent}
+            accessibilityLabel="Search Touristy Stuff"
+            accessibilityHint="Search for places, activities, and food"
+          >
+            Explore
+          </Button>
+
           <IconButton
             icon="information-outline"
             size={24}
@@ -634,6 +639,11 @@ const styles = StyleSheet.create({
   shareButtonText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
   infoButton: { backgroundColor: '#F3F4F6', borderRadius: 12 },
   panicWrapper: { alignItems: 'center', marginTop: 16 },
+  searchButton: {
+    flex: 1, borderRadius: 16, backgroundColor: '#10B981', // A different color for distinction
+  },
+  searchButtonContent: { paddingVertical: 8 },
+  searchButtonText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
 });
 
 export default HomeScreen;

@@ -118,9 +118,9 @@ const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencin
             ) {
                 map.flyTo(targetLocation, 17); // Zoom level 17 for zones
                 lastFlownLocationRef.current = targetLocation;
-                onFlyToComplete();
+                
             }
-        }, [selectedTouristLocation, selectedZoneLocation, map, onFlyToComplete]);
+        }, [selectedTouristLocation, selectedZoneLocation, map]); // eslint-disable-line react-hooks/exhaustive-deps
 
         return null;
     };

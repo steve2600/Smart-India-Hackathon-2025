@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://10.98.24.57:3002/api'; // Replace with your backend URL
+const API_BASE_URL = 'http://localhost:3002/api'; // Replace with your backend URL
 
 export interface Tourist {
     id: string;

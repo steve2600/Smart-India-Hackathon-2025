@@ -39,8 +39,6 @@ function getDistance(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-const { spawn } = require('child_process');
-
 function calculateSafetyScore(f) {
   let score = 100;
   if (f.is_deviating_from_route) score -= 15;
@@ -431,7 +429,7 @@ router.post('/geofencing-zones', (req, res) => {
         .then(() => res.status(201).json({ message: 'Geo-fencing zone created successfully.', zoneId: id }))
         .catch((loadErr) => {
           console.error('Error reloading zones after creation:', loadErr.message);
-          res.status(201).json({ message: 'Geo-fencing zone created successfully, but failed to reload zones.', zoneId: id });
+          res.status(201).json({ message: 'Geo-fencing zone created successfully, but failed to reload zones.' });
         });
     }
   );
@@ -484,7 +482,6 @@ router.delete('/geofencing-zones/:id', (req, res) => {
       });
   });
 });
-
 
 
 module.exports = () => router; // Export a function that returns the router

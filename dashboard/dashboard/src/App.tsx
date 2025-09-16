@@ -59,12 +59,20 @@ function App() {
     const [openAddZoneDialog, setOpenAddZoneDialog] = useState(false);
     const [openManageZonesDialog, setOpenManageZonesDialog] = useState(false); // State for manage zones dialog
 
-    const handleViewTouristOnMap = (latitude: number, longitude: number) => {
-        setSelectedTouristLocation([latitude, longitude]);
+    const handleViewTouristOnMap = (latitude: number | null | undefined, longitude: number | null | undefined) => {
+        if (latitude != null && longitude != null) { // Check for both null and undefined
+            setSelectedTouristLocation([latitude, longitude]);
+        } else {
+            setSelectedTouristLocation(null);
+        }
     };
 
-    const handleViewZoneOnMap = (latitude: number, longitude: number) => {
-        setSelectedZoneLocation([latitude, longitude]);
+    const handleViewZoneOnMap = (latitude: number | null | undefined, longitude: number | null | undefined) => {
+        if (latitude != null && longitude != null) { // Check for both null and undefined
+            setSelectedZoneLocation([latitude, longitude]);
+        } else {
+            setSelectedZoneLocation(null);
+        }
     };
 
     const handleMarkerClick = (touristId: string) => {
@@ -75,10 +83,7 @@ function App() {
         setSelectedTouristId(null);
     };
 
-    const onFlyToComplete = React.useCallback(() => {
-        setSelectedTouristLocation(null);
-        setSelectedZoneLocation(null);
-    }, []);
+    
 
     const refreshData = async () => {
         try {

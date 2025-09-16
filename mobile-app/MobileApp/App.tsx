@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { SafeAreaView, StyleSheet } from 'react-native';
 import {
     Provider as PaperProvider,
     DefaultTheme,
-    Appbar,
 } from 'react-native-paper';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+
 import SignupScreen from './src/screens/SignupScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import TouristSearchScreen from './src/screens/TouristSearchScreen'; // Import the new screen
 import './src/i18n';
-import LanguageSwitcher from './src/components/LanguageSwitcher';
+// LanguageSwitcher will be moved to individual screens if needed
 
 // Define a modern theme
 const theme = {
@@ -25,34 +28,34 @@ const theme = {
     },
 };
 
+// Define the RootStackParamList for type checking
+type RootStackParamList = {
+  Signup: undefined;
+  Home: { touristId: string };
+  TouristSearch: undefined;
+};
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+
 function App(): React.JSX.Element {
-    const [touristId, setTouristId] = useState<string | null>(null);
-    const [isSignedUp, setIsSignedUp] = useState(false);
-
-    const handleSignupSuccess = (id: string) => {
-        setTouristId(id);
-        setIsSignedUp(true);
-    };
-
-    const handleLogout = () => {
-        setTouristId(null);
-        setIsSignedUp(false);
-    }
+    // State for touristId and isSignedUp will be managed within SignupScreen and HomeScreen
+    // and passed via navigation params or context if needed.
 
     return (
         <PaperProvider theme={theme}>
-            <SafeAreaView style={styles.container}>
-                <Appbar.Header>
-                    <Appbar.Content title="Tourist Safety Shield" />
-                    <LanguageSwitcher />
-                    {isSignedUp && <Appbar.Action icon="logout" onPress={handleLogout} />}
-                </Appbar.Header>
-                {isSignedUp && touristId ? (
-                    <HomeScreen touristId={touristId} />
-                ) : (
-                    <SignupScreen onSignupSuccess={handleSignupSuccess} />
-                )}
-            </SafeAreaView>
+            <NavigationContainer>
+                <Stack.Navigator initialRouteName="Signup"> {/* Always start at Signup for initial flow */}
+                    <Stack.Screen name="Signup" options={{ headerShown: false }}>
+                        {(props) => <SignupScreen {...props} />} // Pass navigation props
+                    </Stack.Screen>
+                    <Stack.Screen name="Home" options={{ headerShown: false }}>
+                        {(props) => <HomeScreen {...props} touristId={props.route.params?.touristId || ''} />} // Pass touristId from route params
+                    </Stack.Screen>
+                    <Stack.Screen name="TouristSearch" options={{ headerShown: false }}>
+                        {(props) => <TouristSearchScreen {...props} />} // New TouristSearchScreen
+                    </Stack.Screen>
+                </Stack.Navigator>
+            </NavigationContainer>
         </PaperProvider>
     );
 }
