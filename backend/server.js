@@ -1,6 +1,6 @@
 const express = require('express');
 const cors = require('cors');
-const touristRoutes = require('./routes/touristRoutes');
+const touristRoutes = require('./routes/touristRoutes')(); // Call the function to get the router
 const { initDb, getDb } = require('./database');
 const { loadGeoFencingZones } = require('./routes/touristRoutes'); // Import the function
 
@@ -54,6 +54,4 @@ app.use('/api', touristRoutes);
 // For a real app, you'd have a more robust background process.
 
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+

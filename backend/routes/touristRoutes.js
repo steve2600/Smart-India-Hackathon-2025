@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../database');
 const { v4: uuidv4 } = require('uuid');
+const fetch = require('node-fetch');
+
 
 const MAX_SPEED_THRESHOLD_MPS = 70;
 const ROUTE_DEVIATION_THRESHOLD_METERS = 50000;
@@ -37,29 +39,16 @@ function getDistance(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-function calculateSafetyScore(status) {
-  switch (status) {
-    case 'Safe':
-      return 100;
-    case 'Flagged':
-      return 60;
-    case 'Zone Alert':
-      return 40;
-    case 'Route Deviation':
-      return 30;
-    case 'Speed Anomaly':
-      return 20;
-    case 'Location Anomaly':
-      return 10;
-    case 'Silent':
-      return 5;
-    case 'Panic':
-      return 0;
-    case 'Alert':
-      return 50;
-    default:
-      return 80;
-  }
+const { spawn } = require('child_process');
+
+function calculateSafetyScore(f) {
+  let score = 100;
+  if (f.is_deviating_from_route) score -= 15;
+  if (f.is_in_high_risk_zone) score -= (15 + f.zone_risk_level);
+  if (f.is_night_movement) score -= 10;
+  if (f.is_inactive) score -= 10;
+  if (f.is_speeding) score -= 10;
+  return Math.max(0, score);
 }
 
 async function loadGeoFencingZones() {
@@ -137,14 +126,42 @@ router.post('/panic', (req, res) => {
   );
 });
 
-router.post('/location', (req, res) => {
+
+
+const cityCoordinatesCache = {};
+
+async function getCityCoordinates(city) {
+  if (cityCoordinatesCache[city]) {
+    return cityCoordinatesCache[city];
+  }
+
+  if (CITY_COORDINATES[city]) {
+    return CITY_COORDINATES[city];
+  }
+
+  try {
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${city}&format=json&limit=1`);
+    const data = await response.json();
+    if (data && data.length > 0) {
+      const coords = { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+      cityCoordinatesCache[city] = coords;
+      return coords;
+    }
+  } catch (error) {
+    console.error(`Failed to geocode city ${city}:`, error);
+  }
+
+  return null;
+}
+
+router.post('/location', async (req, res) => {
   const { touristId, latitude, longitude } = req.body;
   if (!touristId || latitude === undefined || longitude === undefined) {
     return res.status(400).json({ error: 'Tourist ID, latitude, and longitude are required.' });
   }
   const db = getDb();
   const newTimestamp = Date.now();
-  db.get(`SELECT * FROM tourists WHERE id = ?`, [touristId], (err, tourist) => {
+  db.get(`SELECT * FROM tourists WHERE id = ?`, [touristId], async (err, tourist) => {
     if (err) {
       console.error('DB error fetching tourist:', err.message);
       return res.status(500).json({ error: 'Database error while fetching tourist.' });
@@ -198,16 +215,22 @@ router.post('/location', (req, res) => {
       }
       if (!anomalyDetected && tourist.trip_itinerary) {
         const itinerary = String(tourist.trip_itinerary).toLowerCase().split(/\s*-\s*|\s*,\s*/).map(s => s.trim()).filter(Boolean);
-        const destinationCity = itinerary.length ? itinerary[itinerary.length - 1] : null;
-        if (destinationCity) {
-          const destCoords = CITY_COORDINATES[destinationCity];
-          if (destCoords) {
-            const distanceToDest = getDistance(latitude, longitude, destCoords.lat, destCoords.lon);
-            if (distanceToDest > ROUTE_DEVIATION_THRESHOLD_METERS) {
-              newStatus = 'Route Deviation';
-              anomalyDetected = true;
-              console.log(`Tourist ${touristId} Route Deviation from ${destinationCity}`);
+        if (itinerary.length > 0) {
+          let minDistance = Infinity;
+          for (const city of itinerary) {
+            const cityCoords = await getCityCoordinates(city);
+            if (cityCoords) {
+              const distance = getDistance(latitude, longitude, cityCoords.lat, cityCoords.lon);
+              if (distance < minDistance) {
+                minDistance = distance;
+              }
             }
+          }
+
+          if (minDistance > ROUTE_DEVIATION_THRESHOLD_METERS) {
+            newStatus = 'Route Deviation';
+            anomalyDetected = true;
+            console.log(`Tourist ${touristId} Route Deviation from itinerary`);
           }
         }
       }
@@ -221,7 +244,29 @@ router.post('/location', (req, res) => {
         newStatus = 'Safe';
       }
     }
-    const safety_score = calculateSafetyScore(newStatus);
+    const is_deviating_from_route = newStatus === 'Route Deviation';
+    const enteredZone = dynamicGeoFencingZones.find(zone => {
+      if (zone.latitude == null || zone.longitude == null || zone.radius == null) return false;
+      const d = getDistance(latitude, longitude, zone.latitude, zone.longitude);
+      return d <= zone.radius;
+    });
+    const is_in_high_risk_zone = newStatus === 'Zone Alert';
+    const zone_risk_level = is_in_high_risk_zone && enteredZone ? enteredZone.risk_level : 0;
+    const hour = new Date().getHours();
+    const is_night_movement = hour >= 22 || hour <= 6;
+    const is_inactive = newStatus === 'Silent' || newStatus === 'Flagged';
+    const is_speeding = newStatus === 'Speed Anomaly';
+
+    const features = {
+      is_deviating_from_route,
+      is_in_high_risk_zone,
+      zone_risk_level,
+      is_night_movement,
+      is_inactive,
+      is_speeding
+    };
+
+    const safety_score = calculateSafetyScore(features);
     const locationChanged = (tourist.latitude !== latitude) || (tourist.longitude !== longitude);
     if (newStatus !== tourist.status || locationChanged) {
       db.run(
@@ -257,6 +302,21 @@ router.get('/tourists', (req, res) => {
       res.status(200).json(rows);
     }
   );
+});
+
+router.get('/tourists/:id', (req, res) => {
+  const { id } = req.params;
+  const db = getDb();
+  db.get('SELECT * FROM tourists WHERE id = ?', [id], (err, row) => {
+    if (err) {
+      console.error('Error fetching tourist:', err.message);
+      return res.status(500).json({ error: 'Could not fetch tourist.', details: err.message });
+    }
+    if (!row) {
+      return res.status(404).json({ error: 'Tourist not found.' });
+    }
+    res.status(200).json(row);
+  });
 });
 
 router.get('/panic-alerts', (req, res) => {
@@ -353,15 +413,15 @@ router.get('/geofencing-zones', (req, res) => {
 });
 
 router.post('/geofencing-zones', (req, res) => {
-  const { name, type, latitude, longitude, radius, color, alert_message } = req.body;
+  const { name, type, latitude, longitude, radius, color, alert_message, risk_level } = req.body;
   if (!name || !type || latitude === undefined || longitude === undefined || radius === undefined) {
     return res.status(400).json({ error: 'Name, type, latitude, longitude, and radius are required.' });
   }
   const db = getDb();
   const id = uuidv4();
   db.run(
-    `INSERT INTO geofencing_zones (id, name, type, latitude, longitude, radius, color, alert_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, name, type, latitude, longitude, radius, color || null, alert_message || null],
+    `INSERT INTO geofencing_zones (id, name, type, latitude, longitude, radius, color, alert_message, risk_level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, name, type, latitude, longitude, radius, color || null, alert_message || null, risk_level || 1],
     function (err) {
       if (err) {
         console.error('Error creating geo-fencing zone:', err.message);
@@ -379,14 +439,14 @@ router.post('/geofencing-zones', (req, res) => {
 
 router.put('/geofencing-zones/:id', (req, res) => {
   const { id } = req.params;
-  const { name, type, latitude, longitude, radius, color, alert_message } = req.body;
+  const { name, type, latitude, longitude, radius, color, alert_message, risk_level } = req.body;
   if (!name || !type || latitude === undefined || longitude === undefined || radius === undefined) {
     return res.status(400).json({ error: 'Name, type, latitude, longitude, and radius are required.' });
   }
   const db = getDb();
   db.run(
-    `UPDATE geofencing_zones SET name = ?, type = ?, latitude = ?, longitude = ?, radius = ?, color = ?, alert_message = ? WHERE id = ?`,
-    [name, type, latitude, longitude, radius, color || null, alert_message || null, id],
+    `UPDATE geofencing_zones SET name = ?, type = ?, latitude = ?, longitude = ?, radius = ?, color = ?, alert_message = ?, risk_level = ? WHERE id = ?`,
+    [name, type, latitude, longitude, radius, color || null, alert_message || null, risk_level || 1, id],
     function (err) {
       if (err) {
         console.error('Error updating geo-fencing zone:', err.message);
@@ -425,7 +485,99 @@ router.delete('/geofencing-zones/:id', (req, res) => {
   });
 });
 
-module.exports = router;
+// Analytics Endpoints
+router.get('/analytics/tourists/total', (req, res) => {
+  const db = getDb();
+  db.get('SELECT COUNT(*) as total_tourists FROM tourists', [], (err, row) => {
+    if (err) {
+      console.error('Error fetching total tourists:', err.message);
+      return res.status(500).json({ error: 'Could not fetch total tourists.' });
+    }
+    res.status(200).json(row);
+  });
+});
+
+router.get('/analytics/tourists/active', (req, res) => {
+  const db = getDb();
+  const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000;
+  db.get('SELECT COUNT(*) as active_tourists FROM tourists WHERE last_location_update > ?', [twentyFourHoursAgo], (err, row) => {
+    if (err) {
+      console.error('Error fetching active tourists:', err.message);
+      return res.status(500).json({ error: 'Could not fetch active tourists.' });
+    }
+    res.status(200).json(row);
+  });
+});
+
+router.get('/analytics/alerts/total', (req, res) => {
+  const db = getDb();
+  db.get('SELECT COUNT(*) as total_alerts FROM panic_alerts', [], (err, row) => {
+    if (err) {
+      console.error('Error fetching total alerts:', err.message);
+      return res.status(500).json({ error: 'Could not fetch total alerts.' });
+    }
+    res.status(200).json(row);
+  });
+});
+
+router.get('/analytics/alerts/recent', (req, res) => {
+  const db = getDb();
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  db.all('SELECT * FROM panic_alerts WHERE timestamp > ? ORDER BY timestamp DESC', [sevenDaysAgo], (err, rows) => {
+    if (err) {
+      console.error('Error fetching recent alerts:', err.message);
+      return res.status(500).json({ error: 'Could not fetch recent alerts.' });
+    }
+    res.status(200).json(rows);
+  });
+});
+
+router.get('/analytics/zones/activity', (req, res) => {
+  const db = getDb();
+  // For a simple prototype, just return all zones with their basic info
+  db.all('SELECT id, name, type, risk_level FROM geofencing_zones', [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching zone activity:', err.message);
+      return res.status(500).json({ error: 'Could not fetch zone activity.' });
+    }
+    res.status(200).json(rows);
+  });
+});
+
+router.get('/analytics/alerts/status-distribution', (req, res) => {
+  const db = getDb();
+  db.all('SELECT t.status, COUNT(pa.id) as count FROM panic_alerts pa JOIN tourists t ON pa.tourist_id = t.id GROUP BY t.status', [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching alert status distribution:', err.message);
+      return res.status(500).json({ error: 'Could not fetch alert status distribution.' });
+    }
+    res.status(200).json(rows);
+  });
+});
+
+router.get('/analytics/tourists/status-distribution', (req, res) => {
+  const db = getDb();
+  db.all('SELECT status, COUNT(*) as count FROM tourists GROUP BY status', [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching tourist status distribution:', err.message);
+      return res.status(500).json({ error: 'Could not fetch tourist status distribution.' });
+    }
+    res.status(200).json(rows);
+  });
+});
+
+router.get('/analytics/alerts/historical', (req, res) => {
+  const db = getDb();
+  db.all("SELECT STRFTIME('%Y-%m', timestamp / 1000, 'unixepoch') as month, COUNT(*) as count FROM panic_alerts GROUP BY month ORDER BY month", [], (err, rows) => {
+    if (err) {
+      console.error('Error fetching historical alerts:', err.message);
+      return res.status(500).json({ error: 'Could not fetch historical alerts.' });
+    }
+    res.status(200).json(rows);
+  });
+});
+
+module.exports = () => router; // Export a function that returns the router
 module.exports.loadGeoFencingZones = loadGeoFencingZones;
 
 loadGeoFencingZones().catch(() => {

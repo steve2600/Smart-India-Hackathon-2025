@@ -1,5 +1,5 @@
-import BackgroundGeolocation from "react-native-background-geolocation";
 import React, { useEffect, useState, useRef } from 'react';
+// import BackgroundFetch from "react-native-background-fetch";
 import { View, Text, StyleSheet, Alert, Platform, StatusBar, Dimensions, Animated } from 'react-native';
 import {
   Button,
@@ -116,96 +116,133 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
   }, [tripEndDate]);
 
   useEffect(() => {
-    const initBackgroundGeolocation = async () => {
+    const fetchZones = async () => {
       try {
-        const permission =
-          Platform.OS === 'android'
-            ? PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION
-            : PERMISSIONS.IOS.LOCATION_WHEN_IN_USE;
-        const result = await request(permission);
-
-        if (result !== 'granted') {
-          setError('Location permission is required for safety monitoring.');
-          setIsLoading(false);
-          return;
-        }
-
-        await BackgroundGeolocation.ready({
-          // Geolocation Config
-          desiredAccuracy: BackgroundGeolocation.DESIRED_ACCURACY_HIGH,
-          distanceFilter: 10,
-          // Activity Recognition
-          stopOnTerminate: false,
-          startOnBoot: true,
-          // HTTP & Persistence
-          url: 'http://172.18.1.57:3002/api/location',
-          autoSync: true,
-          params: {
-            touristId: touristId,
-          },
-        });
-
         const zones = await fetchGeoFencingZones();
         setGeoFencingZones(zones);
-
-        await BackgroundGeolocation.addGeofences(
-          zones.map((zone) => ({
-            identifier: zone.id,
-            radius: zone.radius,
-            latitude: zone.latitude,
-            longitude: zone.longitude,
-            notifyOnEntry: true,
-            notifyOnExit: true,
-          }))
-        );
-
-        BackgroundGeolocation.onGeofence((event) => {
-          const enteredZone = zones.find((z) => z.id === event.identifier);
-          if (enteredZone) {
-            Alert.alert(
-              'Geo-fence Alert',
-              enteredZone.alert_message ||
-                `You have entered a ${enteredZone.type} zone: ${enteredZone.name}`
-            );
-          }
-        });
-
-        BackgroundGeolocation.onLocation(async (location) => {
-          const { latitude, longitude } = location.coords;
-          setLocation({ latitude, longitude });
-          setError(null);
-          if (isLoading) setIsLoading(false);
-
-          try {
-            const response = await updateLocation(touristId, latitude, longitude);
-            if (response?.notification) {
-              Alert.alert('🚨 Geo-fence Alert', response.notification);
-            }
-            if (response?.safetyScore !== undefined) {
-              setSafetyScore(response.safetyScore);
-            }
-            if (response?.newStatus) {
-              setCurrentStatus(response.newStatus);
-            }
-          } catch (apiError) {
-            console.error('Error sending location update:', apiError);
-          }
-        });
-
-        BackgroundGeolocation.start();
       } catch (err) {
-        setError('Failed to initialize background geolocation.');
-        setIsLoading(false);
-        console.warn(err);
+        console.error('Error fetching geofencing zones:', err);
       }
     };
 
-    initBackgroundGeolocation();
+    fetchZones();
+  }, []);
+
+  useEffect(() => {
+    /*
+    const configureBackgroundFetch = async () => {
+      try {
+        const status = await BackgroundFetch.configure(
+          {
+            minimumFetchInterval: 15, // <-- minutes (15 is minimum allowed)
+            stopOnTerminate: false,
+            startOnBoot: true,
+            enableHeadless: true,
+            requiredNetworkType: BackgroundFetch.NETWORK_TYPE_ANY,
+            requiresCharging: false,
+            requiresDeviceIdle: false,
+            requiresBatteryNotLow: false,
+          },
+          async (taskId) => {
+            console.log('[BackgroundFetch] taskId: ', taskId);
+
+            // Your background location logic here
+            try {
+              const permission =
+                Platform.OS === 'android'
+                  ? PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION
+                  : PERMISSIONS.IOS.LOCATION_WHEN_IN_USE;
+              const result = await request(permission);
+
+              if (result === 'granted') {
+                Geolocation.getCurrentPosition(
+                  async (position) => {
+                    const { latitude, longitude } = position.coords;
+                    setLocation({ latitude, longitude });
+                    setError(null);
+                    if (isLoading) setIsLoading(false);
+
+                    try {
+                      const response = await updateLocation(touristId, latitude, longitude);
+                      if (response?.notification) {
+                        Alert.alert('🚨 Geo-fence Alert', response.notification);
+                      }
+                      if (response?.safetyScore !== undefined) {
+                        setSafetyScore(response.safetyScore);
+                      }
+                      if (response?.newStatus) {
+                        setCurrentStatus(response.newStatus);
+                      }
+                    } catch (apiError) {
+                      console.error('Error sending location update in background:', apiError);
+                    }
+                  },
+                  (posError) => {
+                    setError(`Location error: ${posError.message}`);
+                    setIsLoading(false);
+                    console.error('Background Geolocation Error:', posError);
+                  },
+                  { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+                );
+              } else {
+                setError('Location permission not granted for background fetch.');
+                setIsLoading(false);
+              }
+            } catch (err) {
+              setError('Failed to get background location.');
+              setIsLoading(false);
+              console.error('Background Fetch Location Error:', err);
+            }
+
+            BackgroundFetch.finish(taskId);
+          },
+          (error) => {
+            console.error('[BackgroundFetch] Failed to configure: ', error);
+          }
+        );
+
+        if (status === BackgroundFetch.STATUS_AVAILABLE) {
+          console.log('[BackgroundFetch] Configured successfully');
+          BackgroundFetch.start();
+        } else {
+          console.warn('[BackgroundFetch] Not available:', status);
+        }
+
+        // Geo-fencing (simplified for prototype)
+        const zones = await fetchGeoFencingZones();
+        setGeoFencingZones(zones);
+
+      } catch (err) {
+        setError('Failed to initialize background services.');
+        setIsLoading(false);
+        console.error('Background Service Init Error:', err);
+      }
+    };
+
+    configureBackgroundFetch();
+    */
+
+    // Foreground location updates (optional, can be combined with background)
+    const watchId = Geolocation.watchPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        setLocation({ latitude, longitude });
+        setError(null);
+        if (isLoading) setIsLoading(false);
+      },
+      (posError) => {
+        setError(`Location error: ${posError.message}`);
+        setIsLoading(false);
+        console.error('Foreground Geolocation Error:', posError);
+      },
+      { enableHighAccuracy: true, interval: 5000, distanceFilter: 10 }
+    );
 
     return () => {
-      BackgroundGeolocation.removeListeners();
+      // BackgroundFetch.stop();
+      Geolocation.clearWatch(watchId);
     };
-  }, [touristId]);
+  }, [touristId, isLoading]); // Added isLoading to dependencies
 
   const handleShareLocation = () => {
     Alert.alert(
@@ -322,6 +359,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
           <Text style={styles.activeSubtitle}>{t('home.safety_monitored')}</Text>
 
           <MapView
+            provider="google"
             style={styles.map}
             region={{
               latitude: location.latitude,

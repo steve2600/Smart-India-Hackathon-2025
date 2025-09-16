@@ -45,7 +45,8 @@ function initDb() {
                 longitude REAL NOT NULL,
                 radius REAL NOT NULL, -- in meters
                 color TEXT,
-                alert_message TEXT
+                alert_message TEXT,
+                risk_level INTEGER DEFAULT 1
             )`, (err) => {
                         if (err) console.error('Error creating geofencing_zones table:', err.message);
                         resolve(); // Resolve the promise after the last table is created

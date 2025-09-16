@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import TouristList from './components/TouristList';
 import MapComponent from './components/MapComponent';
 import AddZoneForm from './components/AddZoneForm';
 import ZoneManagementDialog from './components/ZoneManagementDialog'; // Import ZoneManagementDialog
+import AnalyticsDashboard from './components/AnalyticsDashboard'; // Import AnalyticsDashboard
 import { fetchTourists, fetchPanicAlerts, fetchGeoFencingZones, Tourist, PanicAlert, GeoFencingZone } from './services/api';
 import {
     AppBar,
@@ -13,12 +15,15 @@ import {
     Toolbar,
     Typography,
     Alert as MuiAlert,
-    Button
+    Button,
+    Select,
+    MenuItem
 } from '@mui/material';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import SecurityIcon from '@mui/icons-material/Security';
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt';
 import SettingsIcon from '@mui/icons-material/Settings'; // Icon for manage zones button
+import AnalyticsIcon from '@mui/icons-material/Analytics'; // New import for Analytics button
 
 // A simple theme for a modern look
 const theme = createTheme({
@@ -36,11 +41,13 @@ const theme = createTheme({
         },
     },
     typography: {
-        fontFamily: 'Roboto, Helvetica, Arial, sans-serif',
+        fontFamily: '"Inter", sans-serif',
     },
 });
 
 function App() {
+    const { t, i18n } = useTranslation();
+    const [showAnalytics, setShowAnalytics] = useState(false); // New state for analytics view
     const [tourists, setTourists] = useState<Tourist[]>([]);
     const [panicAlerts, setPanicAlerts] = useState<PanicAlert[]>([]);
     const [loading, setLoading] = useState(true);
@@ -133,22 +140,44 @@ function App() {
                     <Toolbar>
                         <SecurityIcon sx={{ mr: 2 }} />
                         <Typography component="h1" variant="h6" color="inherit" noWrap sx={{ flexGrow: 1 }}>
-                            Smart Tourist Safety Dashboard
+                            {t('dashboard_title')}
                         </Typography>
+                        <Select
+                            value={i18n.language}
+                            onChange={(e) => i18n.changeLanguage(e.target.value)}
+                            variant="standard"
+                            disableUnderline
+                            sx={{ color: 'white', '.MuiSvgIcon-root': { color: 'white' }, mr: 2 }}
+                        >
+                            <MenuItem value="en">EN</MenuItem>
+                            <MenuItem value="hi">HI</MenuItem>
+                            <MenuItem value="as">AS</MenuItem>
+                            <MenuItem value="bn">BN</MenuItem>
+                            <MenuItem value="mni">MNI</MenuItem>
+                            <MenuItem value="lus">LUS</MenuItem>
+                            <MenuItem value="brx">BRX</MenuItem>
+                        </Select>
                         <Button
                             color="inherit"
                             startIcon={<AddLocationAltIcon />}
                             onClick={handleOpenAddZoneDialog}
                             sx={{ mr: 1 }}
                         >
-                            Add Zone
+                            {t('add_zone')}
                         </Button>
                         <Button
                             color="inherit"
                             startIcon={<SettingsIcon />}
                             onClick={handleOpenManageZonesDialog}
                         >
-                            Manage Zones
+                            {t('manage_zones')}
+                        </Button>
+                        <Button
+                            color="inherit"
+                            startIcon={<AnalyticsIcon />}
+                            onClick={() => setShowAnalytics(!showAnalytics)}
+                        >
+                            {t('analytics')}
                         </Button>
                     </Toolbar>
                 </AppBar>
@@ -163,7 +192,9 @@ function App() {
                 >
                     <Toolbar />
                     <Container maxWidth={false} sx={{ mt: 4, mb: 4 }}>
-                        {loading ? (
+                        {showAnalytics ? (
+                            <AnalyticsDashboard />
+                        ) : loading ? (
                             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
                                 <CircularProgress />
                             </Box>

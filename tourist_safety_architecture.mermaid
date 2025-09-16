@@ -1,0 +1,67 @@
+graph TD
+    %% Styling definitions
+    classDef mobileApp fill:#4CAF50,stroke:#2E7D32,stroke-width:3px,color:#fff,font-weight:bold
+    classDef backend fill:#2196F3,stroke:#1565C0,stroke-width:2px,color:#fff,font-weight:bold
+    classDef dashboard fill:#FF9800,stroke:#E65100,stroke-width:2px,color:#fff,font-weight:bold
+    classDef database fill:#9C27B0,stroke:#6A1B9A,stroke-width:2px,color:#fff,font-weight:bold
+    classDef apiEndpoint fill:#00BCD4,stroke:#00838F,stroke-width:2px,color:#fff
+    classDef module fill:#3F51B5,stroke:#283593,stroke-width:2px,color:#fff
+    classDef uiComponent fill:#FFC107,stroke:#F57C00,stroke-width:2px,color:#000
+    
+    %% Mobile Application Layer
+    subgraph Mobile ["📱 Mobile Application Layer"]
+        MA["🏃‍♂️ Tourist Mobile App<br/>📍 GPS Tracking<br/>🚨 Panic Button<br/>👤 User Registration"]
+    end
+    
+    %% Backend Services Layer
+    subgraph Backend ["⚙️ Backend Services - Node.js/Express"]
+        REST_API["🌐 REST API Gateway<br/>🔐 Authentication<br/>📊 Request Processing"]
+        AD["🤖 Anomaly Detection<br/>📈 Pattern Analysis<br/>⚠️ Risk Assessment"]
+        GFM["🗺️ Geo-fencing Engine<br/>📍 Zone Monitoring<br/>🚫 Boundary Alerts"]
+        DB_Int["💾 Database Interface<br/>🔄 Data Layer<br/>📝 CRUD Operations"]
+    end
+    
+    %% Dashboard Layer
+    subgraph Dashboard ["💻 Admin Dashboard - React/TypeScript"]
+        D_UI["🖥️ UI Components<br/>🗺️ Interactive Map<br/>📋 Tourist Lists<br/>📝 Management Forms"]
+        D_API["🔌 API Service Layer<br/>📡 HTTP Client<br/>🔄 State Management"]
+    end
+    
+    %% Data Storage Layer
+    subgraph Storage ["🗄️ Data Storage Layer"]
+        SQLite["🗃️ SQLite Database<br/>👥 Tourist Records<br/>🚨 Panic Alerts<br/>🌍 Safety Zones"]
+    end
+    
+    %% Primary Data Flow Connections
+    MA -.->|"📱 Location Updates<br/>🚨 Panic Alerts<br/>👤 Registration"| REST_API
+    
+    D_UI -.->|"🖱️ User Actions<br/>📊 Data Requests"| D_API
+    D_API -.->|"🌐 API Calls<br/>📡 HTTP Requests"| REST_API
+    
+    %% Backend Internal Processing
+    REST_API -->|"⚡ Process Requests"| AD
+    REST_API -->|"⚡ Process Requests"| GFM  
+    REST_API -->|"⚡ Process Requests"| DB_Int
+    
+    %% Module to Database Connections
+    AD -->|"📊 Update Status<br/>⚠️ Risk Alerts"| DB_Int
+    GFM -->|"📍 Zone Updates<br/>🚫 Violations"| DB_Int
+    
+    %% Database Operations
+    DB_Int <-->|"📖 Read/Write Operations<br/>👥 Tourist Data<br/>🚨 Alert Logs<br/>🗺️ Zone Config"| SQLite
+    
+    %% Specialized Data Flows
+    REST_API -.->|"📍 Real-time Location"| AD
+    REST_API -.->|"🗺️ Zone Boundaries"| GFM
+    
+    %% Alert System (Conceptual)
+    GFM -.->|"🚨 Geo-fence Alerts<br/>📧 Notifications<br/>⚠️ Safety Warnings"| MA
+    
+    %% Apply styles
+    class MA mobileApp
+    class REST_API apiEndpoint
+    class AD,GFM module
+    class DB_Int module
+    class D_UI uiComponent
+    class D_API dashboard
+    class SQLite database

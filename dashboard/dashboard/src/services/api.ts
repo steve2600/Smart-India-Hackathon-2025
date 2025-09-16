@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:3002/api'; // Replace with your backend URL
+const API_BASE_URL = 'http://10.98.24.57:3002/api'; // Replace with your backend URL
 
 export interface Tourist {
     id: string;
@@ -162,6 +162,110 @@ export const updateZone = async (zoneId: string, zoneData: Omit<GeoFencingZone, 
         return data;
     } catch (error) {
         console.error('Error updating geo-fencing zone:', error);
+        throw error;
+    }
+};
+
+export const fetchTotalTourists = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/tourists/total`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch total tourists');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching total tourists:', error);
+        throw error;
+    }
+};
+
+export const fetchActiveTourists = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/tourists/active`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch active tourists');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching active tourists:', error);
+        throw error;
+    }
+};
+
+export const fetchTotalAlerts = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/alerts/total`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch total alerts');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching total alerts:', error);
+        throw error;
+    }
+};
+
+export const fetchRecentAlerts = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/alerts/recent`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch recent alerts');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching recent alerts:', error);
+        throw error;
+    }
+};
+
+export const fetchZoneActivity = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/zones/activity`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch zone activity');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching zone activity:', error);
+        throw error;
+    }
+};
+
+export const fetchAlertStatusDistribution = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/alerts/status-distribution`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch alert status distribution');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching alert status distribution:', error);
+        throw error;
+    }
+};
+
+export const fetchTouristStatusDistribution = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/tourists/status-distribution`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch tourist status distribution');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching tourist status distribution:', error);
+        throw error;
+    }
+};
+
+export const fetchHistoricalAlerts = async () => {
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/alerts/historical`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch historical alerts');
+        }
+        return response.json();
+    } catch (error) {
+        console.error('Error fetching historical alerts:', error);
         throw error;
     }
 };

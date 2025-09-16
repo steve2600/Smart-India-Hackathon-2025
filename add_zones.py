@@ -14,7 +14,8 @@ zones = [
         "longitude": 77.2295,
         "radius": 200,
         "color": "blue",
-        "alert_message": "You are near India Gate, a war memorial in New Delhi."
+        "alert_message": "You are near India Gate, a war memorial in New Delhi.",
+        "risk_level": 2
     },
     {
         "name": "Gateway of India",
@@ -23,7 +24,8 @@ zones = [
         "longitude": 72.8347,
         "radius": 150,
         "color": "blue",
-        "alert_message": "You are near the iconic Gateway of India in Mumbai."
+        "alert_message": "You are near the iconic Gateway of India in Mumbai.",
+        "risk_level": 2
     },
     {
         "name": "Taj Mahal",
@@ -32,7 +34,8 @@ zones = [
         "longitude": 78.0421,
         "radius": 300,
         "color": "blue",
-        "alert_message": "You are near the magnificent Taj Mahal in Agra."
+        "alert_message": "You are near the magnificent Taj Mahal in Agra.",
+        "risk_level": 2
     },
     {
         "name": "Qutub Minar",
@@ -41,7 +44,8 @@ zones = [
         "longitude": 77.1855,
         "radius": 100,
         "color": "blue",
-        "alert_message": "You are near Qutub Minar, a UNESCO World Heritage Site."
+        "alert_message": "You are near Qutub Minar, a UNESCO World Heritage Site.",
+        "risk_level": 2
     },
     {
         "name": "Hawa Mahal",
@@ -50,7 +54,8 @@ zones = [
         "longitude": 75.8267,
         "radius": 100,
         "color": "blue",
-        "alert_message": "You are near Hawa Mahal, the Palace of Winds in Jaipur."
+        "alert_message": "You are near Hawa Mahal, the Palace of Winds in Jaipur.",
+        "risk_level": 2
     },
     {
         "name": "Red Fort",
@@ -59,7 +64,8 @@ zones = [
         "longitude": 77.2410,
         "radius": 250,
         "color": "blue",
-        "alert_message": "You are near the historic Red Fort in Delhi."
+        "alert_message": "You are near the historic Red Fort in Delhi.",
+        "risk_level": 3
     },
     {
         "name": "Meenakshi Amman Temple",
@@ -68,7 +74,8 @@ zones = [
         "longitude": 78.1198,
         "radius": 200,
         "color": "blue",
-        "alert_message": "You are near the sacred Meenakshi Amman Temple in Madurai."
+        "alert_message": "You are near the sacred Meenakshi Amman Temple in Madurai.",
+        "risk_level": 2
     },
     {
         "name": "Golden Temple",
@@ -77,7 +84,8 @@ zones = [
         "longitude": 74.8765,
         "radius": 180,
         "color": "blue",
-        "alert_message": "You are near the Golden Temple in Amritsar."
+        "alert_message": "You are near the Golden Temple in Amritsar.",
+        "risk_level": 2
     },
     {
         "name": "Varanasi Ghats",
@@ -86,7 +94,8 @@ zones = [
         "longitude": 83.0000,
         "radius": 500,
         "color": "orange",
-        "alert_message": "You are near the holy Ghats of Varanasi."
+        "alert_message": "You are near the holy Ghats of Varanasi.",
+        "risk_level": 5
     },
     {
         "name": "Goa Beach Zone",
@@ -95,7 +104,18 @@ zones = [
         "longitude": 74.1240,
         "radius": 1000,
         "color": "green",
-        "alert_message": "Enjoy the beaches of Goa!"
+        "alert_message": "Enjoy the beaches of Goa!",
+        "risk_level": 3
+    },
+    {
+        "name": "Sundarbans National Park",
+        "type": "nature",
+        "latitude": 21.9497,
+        "longitude": 88.8933,
+        "radius": 5000,
+        "color": "red",
+        "alert_message": "You are entering a dense forest area. Be cautious.",
+        "risk_level": 8
     }
 ]
 

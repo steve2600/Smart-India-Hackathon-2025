@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Alert, Platform, StatusBar, Animated } from 'react-native';
 import { TextInput, Button, Card, Title, Paragraph, Surface } from 'react-native-paper';
 import { registerTourist } from '../services/api';
+import { useTranslation } from 'react-i18next';
 
 interface SignupScreenProps {
     onSignupSuccess: (touristId: string) => void;
 }
 
 const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
+    const { t } = useTranslation();
     const [name, setName] = useState('');
     const [passportAadhaar, setPassportAadhaar] = useState('');
     const [emergencyContact, setEmergencyContact] = useState('');
@@ -37,7 +39,7 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
 
     const handleSignup = async () => {
         if (!name || !passportAadhaar || !emergencyContact || !tripItinerary || !tripDays) {
-            Alert.alert('⚠️ Incomplete Form', 'Please fill in all fields to ensure your safety.');
+            Alert.alert(t('signup.incomplete_form_title'), t('signup.incomplete_form_message'));
             return;
         }
 
@@ -45,7 +47,7 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
         try {
             const tripDaysNum = parseInt(tripDays, 10);
             if (isNaN(tripDaysNum) || tripDaysNum <= 0) {
-                Alert.alert('Invalid Input', 'Please enter a valid number of days for your trip.');
+                Alert.alert(t('signup.invalid_input_title'), t('signup.invalid_input_message'));
                 setLoading(false);
                 return;
             }
@@ -54,10 +56,10 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
             const trip_end_date = trip_start_date + tripDaysNum * 24 * 60 * 60 * 1000;
 
             const data = await registerTourist(name, passportAadhaar, emergencyContact, tripItinerary, trip_start_date, trip_end_date);
-            Alert.alert('✅ Registration Successful!', 'Welcome! Your unique ID is ready.');
+            Alert.alert(t('signup.registration_successful_title'), t('signup.registration_successful_message'));
             onSignupSuccess(data.touristId);
         } catch (error: any) {
-            Alert.alert('❌ Registration Failed', error.message || 'An unknown error occurred.');
+            Alert.alert(t('signup.registration_failed_title'), error.message || t('signup.registration_failed_message'));
         } finally {
             setLoading(false);
         }
@@ -68,8 +70,8 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
             <StatusBar barStyle="light-content" backgroundColor="#1F2937" />
             
             <View style={styles.header}>
-                <Title style={styles.headerTitle}>SafeTravel</Title>
-                <Paragraph style={styles.headerSubtitle}>Create Your Safety Profile</Paragraph>
+                <Title style={styles.headerTitle}>{t('signup.title')}</Title>
+                <Paragraph style={styles.headerSubtitle}>{t('signup.subtitle')}</Paragraph>
             </View>
 
             <Animated.View style={[
@@ -81,15 +83,15 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
             ]}>
                 <Surface style={styles.mainCard} elevation={8}>
                     <View style={styles.welcomeSection}>
-                        <Title style={styles.welcomeTitle}>🛡️ Get Started</Title>
+                        <Title style={styles.welcomeTitle}>{t('signup.welcome_title')}</Title>
                         <Paragraph style={styles.welcomeText}>
-                            Register yourself to enable safety features like panic alerts and real-time location tracking.
+                            {t('signup.welcome_message')}
                         </Paragraph>
                     </View>
 
                     <View style={styles.formSection}>
                         <TextInput
-                            label="Full Name"
+                            label={t('signup.full_name_label')}
                             value={name}
                             onChangeText={setName}
                             mode="outlined"
@@ -105,7 +107,7 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
                         />
                         
                         <TextInput
-                            label="Passport or Aadhaar No."
+                            label={t('signup.passport_aadhaar_label')}
                             value={passportAadhaar}
                             onChangeText={setPassportAadhaar}
                             mode="outlined"
@@ -121,7 +123,7 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
                         />
                         
                         <TextInput
-                            label="Emergency Contact Number"
+                            label={t('signup.emergency_contact_label')}
                             value={emergencyContact}
                             onChangeText={setEmergencyContact}
                             mode="outlined"
@@ -138,7 +140,7 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
                         />
                         
                         <TextInput
-                            label="Trip Itinerary (e.g., Delhi-Agra)"
+                            label={t('signup.trip_itinerary_label')}
                             value={tripItinerary}
                             onChangeText={setTripItinerary}
                             mode="outlined"
@@ -156,7 +158,7 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
                         />
                         
                         <TextInput
-                            label="Number of Days for Trip"
+                            label={t('signup.trip_days_label')}
                             value={tripDays}
                             onChangeText={setTripDays}
                             mode="outlined"
@@ -184,12 +186,12 @@ const SignupScreen: React.FC<SignupScreenProps> = ({ onSignupSuccess }) => {
                             contentStyle={styles.registerButtonContent}
                             icon="account-plus"
                         >
-                            {loading ? 'Creating Profile...' : 'Register Now'}
+                            {loading ? t('signup.creating_profile_button') : t('signup.register_now_button')}
                         </Button>
                         
                         <View style={styles.securityNote}>
                             <Paragraph style={styles.securityText}>
-                                🔒 Your data is encrypted and secure
+                                {t('signup.security_note')}
                             </Paragraph>
                         </View>
                     </View>

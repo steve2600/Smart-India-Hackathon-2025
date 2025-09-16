@@ -16,14 +16,17 @@
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@vgrid/react-leaflet-heatmap-layer": "^4.0.3",
+    "i18next": "^25.5.2",
     "leaflet": "^1.9.4",
     "leaflet.heat": "^0.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-i18next": "^15.7.3",
     "react-leaflet": "^4.2.1",
     "react-leaflet-cluster": "^3.1.1",
     "react-scripts": "5.0.1",
-    "typescript": "^4.9.5",
+    "recharts": "^3.2.0",
+    "typescript": "^5.3.3",
     "web-vitals": "^2.1.4"
   },
   "devDependencies": {

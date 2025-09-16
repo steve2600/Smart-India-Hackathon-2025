@@ -7,6 +7,8 @@ import {
 } from 'react-native-paper';
 import SignupScreen from './src/screens/SignupScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import './src/i18n';
+import LanguageSwitcher from './src/components/LanguageSwitcher';
 
 // Define a modern theme
 const theme = {
@@ -42,6 +44,7 @@ function App(): React.JSX.Element {
             <SafeAreaView style={styles.container}>
                 <Appbar.Header>
                     <Appbar.Content title="Tourist Safety Shield" />
+                    <LanguageSwitcher />
                     {isSignedUp && <Appbar.Action icon="logout" onPress={handleLogout} />}
                 </Appbar.Header>
                 {isSignedUp && touristId ? (

@@ -1,0 +1,29 @@
+
+********************************************************
+*** ELECTRONIC FIRST INFORMATION REPORT (E-FIR)  ***
+********************************************************
+
+Generated On: 2025-09-16T06:09:07.703Z
+
+--- INCIDENT DETAILS ---
+Incident Type: Missing Person / Tourist in Distress
+Reported By:   Smart Tourist Safety Monitoring System
+Status:        Zone Alert
+
+--- TOURIST INFORMATION ---
+Name:              Eldo John
+Tourist ID:        005d9733-505b-4cab-ba22-30999912b18b
+Passport/Aadhaar:  282877
+Emergency Contact: 464664311
+Trip Itinerary:    Delhi
+
+--- LAST KNOWN INFORMATION ---
+Last Update Time:  15/09/2025, 00:13:15
+Last Known Coords: Lat: 12.9742127, Lon: 79.1656011
+
+--- ACTION REQUIRED ---
+This is an auto-generated report. Immediate investigation is required.
+Please verify the details and initiate standard operating procedures
+for a missing person or tourist in distress.
+
+********************************************************

@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://10.218.19.57:3002/api'; // Replace with your backend URL
+const API_BASE_URL = 'http://10.98.24.57:3002/api'; // Backend IP address
 
 export const registerTourist = async (name: string, passportAadhaar: string, emergencyContact: string, tripItinerary: string, trip_start_date: number, trip_end_date: number) => {
     try {
