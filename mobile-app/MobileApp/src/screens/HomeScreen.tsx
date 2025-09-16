@@ -1,3 +1,4 @@
+import BackgroundGeolocation from "react-native-background-geolocation";
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, Alert, Platform, StatusBar, Dimensions, Animated } from 'react-native';
 import {
@@ -12,6 +13,7 @@ import { request, PERMISSIONS } from 'react-native-permissions';
 import { updateLocation, getTourist, extendTrip, reduceTrip, fetchGeoFencingZones, GeoFencingZone } from '../services/api';
 import PanicButton from '../components/PanicButton';
 import MapView, { Marker } from 'react-native-maps';
+import { useTranslation } from 'react-i18next';
 
 interface HomeScreenProps {
   touristId: string;
@@ -20,6 +22,7 @@ interface HomeScreenProps {
 const { width } = Dimensions.get('window');
 
 const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
+  const { t } = useTranslation();
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -113,121 +116,100 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
   }, [tripEndDate]);
 
   useEffect(() => {
-    const loadZonesAndStartMonitoring = async () => {
-      try {
-        const zones = await fetchGeoFencingZones();
-        setGeoFencingZones(zones);
-
-        // Start monitoring each zone
-        zones.forEach(zone => {
-          Geolocation.startMonitoringRegion({
-            identifier: zone.id,
-            latitude: zone.latitude,
-            longitude: zone.longitude,
-            radius: zone.radius, // in meters
-            notifyOnEntry: true,
-            notifyOnExit: true,
-          });
-        });
-
-        // Add event listeners for region changes
-        const regionEnterListener = Geolocation.onLocationChange(region => {
-          const enteredZone = zones.find(z => z.id === region.identifier);
-          if (enteredZone) {
-            Alert.alert('Geo-fence Alert', enteredZone.alert_message || `You have entered a ${enteredZone.type} zone: ${enteredZone.name}.`);
-          }
-        });
-
-        const regionExitListener = Geolocation.onLocationChange(region => {
-          const exitedZone = zones.find(z => z.id === region.identifier);
-          if (exitedZone) {
-            // Optional: Alert on exit
-            // Alert.alert('Geo-fence Alert', `You have exited ${exitedZone.name}.`);
-          }
-        });
-
-        return () => {
-          // Stop monitoring and remove listeners on unmount
-          zones.forEach(zone => {
-            Geolocation.stopMonitoringRegion({ identifier: zone.id });
-          });
-          regionEnterListener();
-          regionExitListener();
-        };
-
-      } catch (error) {
-        console.error('Error loading geo-fencing zones or starting monitoring:', error);
-      }
-    };
-
-    loadZonesAndStartMonitoring();
-  }, []); // Run once on component mount
-
-  useEffect(() => {
-    let watchId: number | null = null;
-
-    const requestAndTrack = async () => {
+    const initBackgroundGeolocation = async () => {
       try {
         const permission =
           Platform.OS === 'android'
             ? PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION
             : PERMISSIONS.IOS.LOCATION_WHEN_IN_USE;
-
         const result = await request(permission);
 
-        if (result === 'granted') {
-          watchId = Geolocation.watchPosition(
-            async (position) => {
-              const { latitude, longitude } = position.coords;
-              setLocation({ latitude, longitude });
-              setError(null);
-              if (isLoading) setIsLoading(false);
-
-              try {
-                const response = await updateLocation(touristId, latitude, longitude);
-                if (response?.notification) {
-                  Alert.alert('🚨 Geo-fence Alert', response.notification);
-                }
-                if (response?.safetyScore !== undefined) {
-                  setSafetyScore(response.safetyScore);
-                }
-                if (response?.newStatus) {
-                  setCurrentStatus(response.newStatus);
-                }
-              } catch (apiError) {
-                console.error('Error sending location update:', apiError);
-              }
-            },
-            (e) => {
-              setError('Could not get your location. Ensure GPS is enabled.');
-              setIsLoading(false);
-              console.error(e);
-            },
-            { enableHighAccuracy: true, distanceFilter: 10, interval: 5000, fastestInterval: 2000 }
-          );
-        } else {
+        if (result !== 'granted') {
           setError('Location permission is required for safety monitoring.');
           setIsLoading(false);
+          return;
         }
+
+        await BackgroundGeolocation.ready({
+          // Geolocation Config
+          desiredAccuracy: BackgroundGeolocation.DESIRED_ACCURACY_HIGH,
+          distanceFilter: 10,
+          // Activity Recognition
+          stopOnTerminate: false,
+          startOnBoot: true,
+          // HTTP & Persistence
+          url: 'http://172.18.1.57:3002/api/location',
+          autoSync: true,
+          params: {
+            touristId: touristId,
+          },
+        });
+
+        const zones = await fetchGeoFencingZones();
+        setGeoFencingZones(zones);
+
+        await BackgroundGeolocation.addGeofences(
+          zones.map((zone) => ({
+            identifier: zone.id,
+            radius: zone.radius,
+            latitude: zone.latitude,
+            longitude: zone.longitude,
+            notifyOnEntry: true,
+            notifyOnExit: true,
+          }))
+        );
+
+        BackgroundGeolocation.onGeofence((event) => {
+          const enteredZone = zones.find((z) => z.id === event.identifier);
+          if (enteredZone) {
+            Alert.alert(
+              'Geo-fence Alert',
+              enteredZone.alert_message ||
+                `You have entered a ${enteredZone.type} zone: ${enteredZone.name}`
+            );
+          }
+        });
+
+        BackgroundGeolocation.onLocation(async (location) => {
+          const { latitude, longitude } = location.coords;
+          setLocation({ latitude, longitude });
+          setError(null);
+          if (isLoading) setIsLoading(false);
+
+          try {
+            const response = await updateLocation(touristId, latitude, longitude);
+            if (response?.notification) {
+              Alert.alert('🚨 Geo-fence Alert', response.notification);
+            }
+            if (response?.safetyScore !== undefined) {
+              setSafetyScore(response.safetyScore);
+            }
+            if (response?.newStatus) {
+              setCurrentStatus(response.newStatus);
+            }
+          } catch (apiError) {
+            console.error('Error sending location update:', apiError);
+          }
+        });
+
+        BackgroundGeolocation.start();
       } catch (err) {
-        setError('Failed to request location permission.');
+        setError('Failed to initialize background geolocation.');
         setIsLoading(false);
         console.warn(err);
       }
     };
 
-    requestAndTrack();
+    initBackgroundGeolocation();
 
     return () => {
-      if (watchId !== null) {
-        Geolocation.clearWatch(watchId);
-      }
+      BackgroundGeolocation.removeListeners();
     };
   }, [touristId]);
 
   const handleShareLocation = () => {
     Alert.alert(
-      '🔗 Share Your Safety ID',
+      t('home.share_safety_id'),
       `Share this ID with family or law enforcement.\n\nYour ID: ${touristId}`,
       [
         { text: 'Copy ID', onPress: () => console.log('Copy functionality needed') },
@@ -293,11 +275,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
       return (
         <View style={styles.loadingContainer}>
           <View style={styles.loadingIconContainer}>
-            <ActivityIndicator size="large" color="#6366F1" />
+            <ActivityIndicator size="large" color="#6366F1" accessibilityLabel={t('home.acquiring_gps')} />
             <Text style={styles.loadingEmoji}>🛰️</Text>
           </View>
-          <Text style={styles.loadingText}>Acquiring GPS signal...</Text>
-          <Text style={styles.loadingSubtext}>This may take a few moments</Text>
+          <Text style={styles.loadingText}>{t('home.acquiring_gps')}</Text>
+          <Text style={styles.loadingSubtext}>{t('home.acquiring_gps_subtext')}</Text>
         </View>
       );
     }
@@ -315,6 +297,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
             }}
             style={styles.retryButton}
             labelStyle={styles.retryButtonText}
+            accessibilityLabel={t('home.retry')}
+            accessibilityHint={t('home.retry_hint')}
           >
             Try Again
           </Button>
@@ -325,7 +309,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
     if (location) {
       return (
         <View style={styles.activeContainer}>
-          <Animated.View style={[
+          <Animated.View style={[ 
             styles.locationIndicator,
             { transform: [{ scale: pulseAnim }] }
           ]}>
@@ -334,8 +318,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
             </View>
           </Animated.View>
 
-          <Text style={styles.activeTitle}>Location Active</Text>
-          <Text style={styles.activeSubtitle}>Your safety is being monitored</Text>
+          <Text style={styles.activeTitle}>{t('home.location_active')}</Text>
+          <Text style={styles.activeSubtitle}>{t('home.safety_monitored')}</Text>
 
           <MapView
             style={styles.map}
@@ -349,6 +333,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
             zoomEnabled={false}
             pitchEnabled={false}
             rotateEnabled={false}
+            accessibilityLabel={t('home.map_view')}
+            accessibilityHint={t('home.map_view_hint')}
           >
             <Marker
               coordinate={{
@@ -370,7 +356,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
 
           <View style={styles.statusRow}>
             {currentStatus ? (
-              <View style={[
+              <View style={[ 
                 styles.statusChip,
                 { backgroundColor: getStatusColor(currentStatus) + '20' }
               ]}>
@@ -387,7 +373,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
             )}
 
             {safetyScore !== null ? (
-              <Surface style={[
+              <Surface style={[ 
                 styles.scoreCard,
                 { borderColor: getSafetyScoreColor(safetyScore) }
               ]} elevation={3}>
@@ -420,6 +406,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
                 style={styles.timerButton}
                 labelStyle={styles.timerButtonText}
                 icon="minus"
+                accessibilityLabel={t('home.reduce_trip')}
+                accessibilityHint={t('home.reduce_trip_hint')}
               >
                 1 Day
               </Button>
@@ -429,6 +417,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
                 style={styles.timerButton}
                 labelStyle={styles.timerButtonText}
                 icon="plus"
+                accessibilityLabel={t('home.extend_trip')}
+                accessibilityHint={t('home.extend_trip_hint')}
               >
                 1 Day
               </Button>
@@ -446,11 +436,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
       <StatusBar barStyle="light-content" backgroundColor="#1F2937" />
 
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>SafeTravel</Text>
-        <Text style={styles.headerSubtitle}>Real-time Safety Monitoring</Text>
+        <Text style={styles.headerTitle}>{t('home.title')}</Text>
+        <Text style={styles.headerSubtitle}>{t('home.subtitle')}</Text>
       </View>
 
-      <Animated.View style={[
+      <Animated.View style={[ 
         styles.content,
         {
           opacity: fadeAnim,
@@ -469,8 +459,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
             style={styles.shareButton}
             labelStyle={styles.shareButtonText}
             contentStyle={styles.shareButtonContent}
+            accessibilityLabel={t('home.share_safety_id')}
+            accessibilityHint={t('home.share_safety_id_hint')}
           >
-            Share Safety ID
+            {t('home.share_safety_id')}
           </Button>
 
           <IconButton
@@ -478,7 +470,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({ touristId }) => {
             size={24}
             iconColor="#6B7280"
             style={styles.infoButton}
-            onPress={() => Alert.alert('Help', 'Your location is monitored for safety. Share your ID with trusted contacts.')}
+            onPress={() => Alert.alert(t('home.help_alert_title'), t('home.help_alert_message'))}
+            accessibilityLabel={t('home.help_alert_title')}
+            accessibilityHint={t('home.help_alert_hint')}
           />
         </View>
 
