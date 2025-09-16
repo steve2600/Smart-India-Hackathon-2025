@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Tourist, extendTrip, reduceTrip } from '../services/api';
+import { Tourist } from '../services/api';
 import {
     Chip,
     Paper,
@@ -95,23 +95,7 @@ const TouristList: React.FC<TouristListProps> = ({ tourists, onViewOnMap, select
         return `${days}d ${hours}h ${minutes}m`;
     };
 
-    const handleExtendTrip = async (touristId: string) => {
-        try {
-            await extendTrip(touristId);
-            onRefreshTourists();
-        } catch (error) {
-            console.error('Error extending trip:', error);
-        }
-    };
-
-    const handleReduceTrip = async (touristId: string) => {
-        try {
-            await reduceTrip(touristId);
-            onRefreshTourists();
-        } catch (error) {
-            console.error('Error reducing trip:', error);
-        }
-    };
+    
 
     const statuses = ['All', 'Safe', 'Alert', 'Flagged', 'Zone Alert', 'Speed Anomaly', 'Location Anomaly', 'Silent', 'Route Deviation', 'Panic'];
 

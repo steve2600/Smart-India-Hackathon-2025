@@ -4,7 +4,7 @@ import TouristList from './components/TouristList';
 import MapComponent from './components/MapComponent';
 import AddZoneForm from './components/AddZoneForm';
 import ZoneManagementDialog from './components/ZoneManagementDialog'; // Import ZoneManagementDialog
-import AnalyticsDashboard from './components/AnalyticsDashboard'; // Import AnalyticsDashboard
+
 import { fetchTourists, fetchPanicAlerts, fetchGeoFencingZones, Tourist, PanicAlert, GeoFencingZone } from './services/api';
 import {
     AppBar,
@@ -23,7 +23,7 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import SecurityIcon from '@mui/icons-material/Security';
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt';
 import SettingsIcon from '@mui/icons-material/Settings'; // Icon for manage zones button
-import AnalyticsIcon from '@mui/icons-material/Analytics'; // New import for Analytics button
+
 
 // A simple theme for a modern look
 const theme = createTheme({
@@ -47,7 +47,7 @@ const theme = createTheme({
 
 function App() {
     const { t, i18n } = useTranslation();
-    const [showAnalytics, setShowAnalytics] = useState(false); // New state for analytics view
+    
     const [tourists, setTourists] = useState<Tourist[]>([]);
     const [panicAlerts, setPanicAlerts] = useState<PanicAlert[]>([]);
     const [loading, setLoading] = useState(true);
@@ -74,6 +74,11 @@ function App() {
     const handleClearSelection = () => {
         setSelectedTouristId(null);
     };
+
+    const onFlyToComplete = React.useCallback(() => {
+        setSelectedTouristLocation(null);
+        setSelectedZoneLocation(null);
+    }, []);
 
     const refreshData = async () => {
         try {
@@ -172,13 +177,7 @@ function App() {
                         >
                             {t('manage_zones')}
                         </Button>
-                        <Button
-                            color="inherit"
-                            startIcon={<AnalyticsIcon />}
-                            onClick={() => setShowAnalytics(!showAnalytics)}
-                        >
-                            {t('analytics')}
-                        </Button>
+                        
                     </Toolbar>
                 </AppBar>
                 <Box
@@ -192,9 +191,7 @@ function App() {
                 >
                     <Toolbar />
                     <Container maxWidth={false} sx={{ mt: 4, mb: 4 }}>
-                        {showAnalytics ? (
-                            <AnalyticsDashboard />
-                        ) : loading ? (
+                        {loading ? (
                             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
                                 <CircularProgress />
                             </Box>
@@ -218,7 +215,7 @@ function App() {
                                         geoFencingZones={geoFencingZones}
                                         selectedTouristLocation={selectedTouristLocation}
                                         selectedZoneLocation={selectedZoneLocation}
-                                        onFlyToComplete={() => { setSelectedTouristLocation(null); setSelectedZoneLocation(null); }}
+                                        
                                         onMarkerClick={handleMarkerClick}
                                         onZoneClick={handleViewZoneOnMap}
                                         // onZoneDeleted={handleZoneDeleted} // Removed prop

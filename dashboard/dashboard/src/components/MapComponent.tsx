@@ -71,13 +71,12 @@ interface MapComponentProps {
     geoFencingZones: GeoFencingZone[];
     selectedTouristLocation: [number, number] | null;
     selectedZoneLocation: [number, number] | null;
-    onFlyToComplete: () => void;
     onMarkerClick: (touristId: string) => void;
     onZoneClick: (latitude: number, longitude: number) => void;
     // onZoneDeleted: () => void; // Removed prop
 }
 
-const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencingZones, selectedTouristLocation, selectedZoneLocation, onFlyToComplete, onMarkerClick, onZoneClick }) => { // Removed onZoneDeleted from destructuring
+const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencingZones, selectedTouristLocation, selectedZoneLocation, onMarkerClick, onZoneClick }) => { // Removed onZoneDeleted from destructuring
     const defaultCenter: [number, number] = [28.6139, 77.2090]; // Default to Delhi, India
     const mapRef = React.useRef<L.Map | null>(null);
 
