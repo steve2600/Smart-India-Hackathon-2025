@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, Alert, Platform, StatusBar, Animated } from 'react-native';
+import Geolocation from 'react-native-geolocation-service';
 import { TextInput, Button, Card, Title, Paragraph, Surface, Appbar } from 'react-native-paper'; // Added Appbar
 import { registerTourist } from '../services/api';
 import { useTranslation } from 'react-i18next';

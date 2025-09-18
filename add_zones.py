@@ -116,6 +116,97 @@ zones = [
         "color": "red",
         "alert_message": "You are entering a dense forest area. Be cautious.",
         "risk_level": 8
+    },
+    # North-East India Zones
+    {
+        "name": "Guwahati City Center",
+        "type": "urban",
+        "latitude": 26.1830,
+        "longitude": 91.7400,
+        "radius": 1500,
+        "color": "blue",
+        "alert_message": "You are in Guwahati city center. Stay vigilant.",
+        "risk_level": 4
+    },
+    {
+        "name": "Kaziranga National Park",
+        "type": "nature",
+        "latitude": 26.6054,
+        "longitude": 93.2290,
+        "radius": 10000,
+        "color": "green",
+        "alert_message": "You are in Kaziranga National Park. Observe wildlife from a safe distance.",
+        "risk_level": 6
+    },
+    {
+        "name": "Shillong Peak Area",
+        "type": "tourist_spot",
+        "latitude": 25.5490,
+        "longitude": 91.8580,
+        "radius": 500,
+        "color": "blue",
+        "alert_message": "Enjoy the views from Shillong Peak.",
+        "risk_level": 3
+    },
+    {
+        "name": "Imphal Market Area",
+        "type": "urban",
+        "latitude": 24.8000,
+        "longitude": 93.9500,
+        "radius": 800,
+        "color": "orange",
+        "alert_message": "You are in a busy market area in Imphal. Be aware of your surroundings.",
+        "risk_level": 5
+    },
+    {
+        "name": "Kohima War Cemetery",
+        "type": "historical",
+        "latitude": 25.6740,
+        "longitude": 94.1080,
+        "radius": 300,
+        "color": "blue",
+        "alert_message": "You are near the Kohima War Cemetery. Respect the memorial.",
+        "risk_level": 2
+    },
+    {
+        "name": "Aizawl City Outskirts",
+        "type": "violence-danger prone",
+        "latitude": 23.7300,
+        "longitude": 92.7200,
+        "radius": 2000,
+        "color": "red",
+        "alert_message": "You are in a potentially high-risk area in Aizawl. Exercise extreme caution.",
+        "risk_level": 9
+    },
+    {
+        "name": "Agartala Border Area",
+        "type": "border_zone",
+        "latitude": 23.8800,
+        "longitude": 91.2500,
+        "radius": 1000,
+        "color": "red",
+        "alert_message": "You are near the international border. Follow local regulations and avoid unauthorized crossings.",
+        "risk_level": 8
+    },
+    {
+        "name": "Gangtok MG Marg",
+        "type": "urban",
+        "latitude": 27.3300,
+        "longitude": 88.6100,
+        "radius": 400,
+        "color": "blue",
+        "alert_message": "You are in the pedestrian zone of MG Marg, Gangtok. Enjoy the local atmosphere.",
+        "risk_level": 3
+    },
+    {
+        "name": "Itanagar Wildlife Sanctuary",
+        "type": "nature",
+        "latitude": 27.1000,
+        "longitude": 93.6500,
+        "radius": 7000,
+        "color": "green",
+        "alert_message": "You are near Itanagar Wildlife Sanctuary. Be aware of wild animals.",
+        "risk_level": 7
     }
 ]
 

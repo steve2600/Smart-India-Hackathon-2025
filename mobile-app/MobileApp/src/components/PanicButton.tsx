@@ -7,9 +7,10 @@ import Geolocation from 'react-native-geolocation-service';
 
 interface PanicButtonProps {
     touristId: string;
+    onPanicSent?: () => void; // New callback prop
 }
 
-const PanicButton: React.FC<PanicButtonProps> = ({ touristId }) => {
+const PanicButton: React.FC<PanicButtonProps> = ({ touristId, onPanicSent }) => {
     const [loading, setLoading] = React.useState(false);
     const theme = useTheme();
     const scaleAnim = useRef(new Animated.Value(1)).current; // Animation value
@@ -41,6 +42,7 @@ const PanicButton: React.FC<PanicButtonProps> = ({ touristId }) => {
                 {
                     text: 'SEND ALERT',
                     onPress: async () => {
+                        console.log('Panic button pressed. Loading set to true.');
                         const hasPermission = await requestLocationPermission();
                         if (!hasPermission) {
                             Alert.alert('Permission Denied', 'Location permission is required to send a panic alert.');
@@ -50,19 +52,28 @@ const PanicButton: React.FC<PanicButtonProps> = ({ touristId }) => {
                         setLoading(true);
                         Geolocation.getCurrentPosition(
                             async (position) => {
+                                console.log('Geolocation position obtained for panic:', position);
                                 try {
+                                    console.log('Attempting to send panic alert...');
                                     await sendPanicAlert(touristId, position.coords.latitude, position.coords.longitude);
+                                    console.log('Panic alert sent successfully.');
                                     Alert.alert('Alert Sent!', 'Your panic alert has been successfully sent. Help is on the way.');
+                                    if (onPanicSent) {
+                                        console.log('Calling onPanicSent callback.');
+                                        onPanicSent();
+                                    }
                                 } catch (error) {
+                                    console.error('Error sending panic alert:', error);
                                     Alert.alert('Error', 'Failed to send panic alert. Please try again.');
                                 } finally {
+                                    console.log('Panic alert process finished. Loading set to false.');
                                     setLoading(false);
                                 }
                             },
                             (error) => {
+                                console.error('Geolocation error during panic:', error);
                                 setLoading(false);
                                 Alert.alert('Location Error', 'Could not get your current location. Please ensure location services are enabled.');
-                                console.error(error);
                             },
                             { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
                         );

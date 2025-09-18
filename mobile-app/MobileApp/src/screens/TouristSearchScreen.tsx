@@ -109,10 +109,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   userText: {
-    color: '#000',
+    color: '#333',
   },
   botText: {
-    color: '#000',
+    color: '#333',
   },
   indicator: {
     marginVertical: 20,
@@ -139,6 +139,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginRight: 10,
     maxHeight: 100, // Limit input height
+    color: '#333',
   },
   sendButton: {
     borderRadius: 20,

@@ -60,6 +60,7 @@ function App() {
     const [openManageZonesDialog, setOpenManageZonesDialog] = useState(false); // State for manage zones dialog
 
     const handleViewTouristOnMap = (latitude: number | null | undefined, longitude: number | null | undefined) => {
+        console.log('handleViewTouristOnMap called with:', latitude, longitude);
         if (latitude != null && longitude != null) { // Check for both null and undefined
             setSelectedTouristLocation([latitude, longitude]);
         } else {
@@ -107,7 +108,7 @@ function App() {
         refreshData().finally(() => setLoading(false));
 
         // Set up polling
-        const interval = setInterval(refreshData, 10000);
+        const interval = setInterval(refreshData, 5000);
 
         // Cleanup interval on component unmount
         return () => clearInterval(interval);

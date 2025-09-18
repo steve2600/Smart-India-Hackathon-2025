@@ -1,7 +1,7 @@
 import React from 'react';
 import { PanicAlert, Tourist, GeoFencingZone } from '../services/api'; // Removed deleteZone
 import { Paper, Typography } from '@mui/material'; // Removed Button
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Circle } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
@@ -73,57 +73,23 @@ interface MapComponentProps {
     selectedZoneLocation: [number, number] | null;
     onMarkerClick: (touristId: string) => void;
     onZoneClick: (latitude: number, longitude: number) => void;
-    // onZoneDeleted: () => void; // Removed prop
 }
 
-const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencingZones, selectedTouristLocation, selectedZoneLocation, onMarkerClick, onZoneClick }) => { // Removed onZoneDeleted from destructuring
+const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencingZones, selectedTouristLocation, selectedZoneLocation, onMarkerClick, onZoneClick }) => {
     const defaultCenter: [number, number] = [28.6139, 77.2090]; // Default to Delhi, India
     const mapRef = React.useRef<L.Map | null>(null);
 
-    // This effect handles map resizing
     React.useEffect(() => {
-        const map = mapRef.current;
-        if (!map) return;
-
-        const resizeObserver = new ResizeObserver(() => {
-            map.invalidateSize();
-        });
-
-        const container = map.getContainer();
-        resizeObserver.observe(container);
-
-        return () => {
-            resizeObserver.unobserve(container);
-        };
-    }, []);
-
-    const MapUpdater = () => {
-        const map = useMap();
-        const lastFlownLocationRef = React.useRef<[number, number] | null>(null);
-
-        React.useEffect(() => {
-            let targetLocation: [number, number] | null = null;
-            if (selectedZoneLocation) {
-                targetLocation = selectedZoneLocation;
-            } else if (selectedTouristLocation) {
-                targetLocation = selectedTouristLocation;
+        console.log('MapComponent useEffect triggered');
+        console.log('selectedTouristLocation:', selectedTouristLocation);
+        if (mapRef.current) {
+            if (selectedTouristLocation) {
+                mapRef.current.setView(selectedTouristLocation, 17);
+            } else if (selectedZoneLocation) {
+                mapRef.current.setView(selectedZoneLocation, 17);
             }
-
-            if (targetLocation &&
-                (
-                    !lastFlownLocationRef.current ||
-                    lastFlownLocationRef.current[0] !== targetLocation[0] ||
-                    lastFlownLocationRef.current[1] !== targetLocation[1]
-                )
-            ) {
-                map.flyTo(targetLocation, 17); // Zoom level 17 for zones
-                lastFlownLocationRef.current = targetLocation;
-                
-            }
-        }, [selectedTouristLocation, selectedZoneLocation, map]); // eslint-disable-line react-hooks/exhaustive-deps
-
-        return null;
-    };
+        }
+    }, [selectedTouristLocation, selectedZoneLocation]);
 
     const getIcon = (status: string) => {
         switch (status) {
@@ -145,12 +111,12 @@ const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencin
     };
 
     const heatmapPoints = React.useMemo(() => {
-        return tourists
+        const points = tourists
             .filter(tourist => tourist.latitude && tourist.longitude)
             .map(tourist => [tourist.latitude!, tourist.longitude!, 1] as [number, number, number]);
+        console.log('Heatmap points generated:', points);
+        return points;
     }, [tourists]);
-
-    // Removed handleDeleteZone function
 
     return (
         <Paper sx={{ p: 2, display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -161,17 +127,12 @@ const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencin
                 center={defaultCenter}
                 zoom={5}
                 style={{ height: '100%', width: '100%' }}
-                whenReady={() => {
-                    if (mapRef.current) {
-                        mapRef.current.invalidateSize();
-                    }
-                }}
+                ref={mapRef}
             >
                 <TileLayer
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 />
-                <MapUpdater />
                 <HeatmapLayer
                     points={heatmapPoints}
                     longitudeExtractor={(m: [number, number, number]) => m[1]}
@@ -217,7 +178,6 @@ const MapComponent: React.FC<MapComponentProps> = ({ alerts, tourists, geoFencin
                             Type: {zone.type}<br />
                             Radius: {zone.radius}m<br />
                             {zone.alert_message && `Alert: ${zone.alert_message}`}<br />
-                            {/* Removed Delete Zone Button */}
                         </Popup>
                     </Circle>
                 ))}

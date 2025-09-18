@@ -1,13 +1,13 @@
-const API_BASE_URL = 'http://localhost:3002/api'; // Backend IP address
+const API_BASE_URL = 'http://10.37.140.57:3002/api'; // Backend IP address
 
-export const registerTourist = async (name: string, passportAadhaar: string, emergencyContact: string, tripItinerary: string, trip_start_date: number, trip_end_date: number) => {
+export const registerTourist = async (name: string, passportAadhaar: string, emergencyContact: string, tripItinerary: string, trip_start_date: number, trip_end_date: number, latitude?: number, longitude?: number) => {
     try {
         const response = await fetch(`${API_BASE_URL}/register`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ name, passport_aadhaar: passportAadhaar, emergency_contact: emergencyContact, trip_itinerary: tripItinerary, trip_start_date, trip_end_date }),
+            body: JSON.stringify({ name, passport_aadhaar: passportAadhaar, emergency_contact: emergencyContact, trip_itinerary: tripItinerary, trip_start_date, trip_end_date, ...(latitude !== undefined && longitude !== undefined && { latitude, longitude }) }),
         });
         const data = await response.json();
         if (!response.ok) {
@@ -136,17 +136,17 @@ export const fetchGeoFencingZones = async (): Promise<GeoFencingZone[]> => {
 };
 
 export const getLLMResponse = async (message: string) => {
-    const OPENAI_API_KEY = 'YOUR_OPENAI_API_KEY'; // <<< REPLACE WITH YOUR ACTUAL API KEY
+    const GROQ_API_KEY = ''; // IMPORTANT: Add your Groq API key here.
 
     try {
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',
             headers: {
-                'Authorization': `Bearer ${OPENAI_API_KEY}`,
+                'Authorization': `Bearer ${GROQ_API_KEY}`,
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                model: 'gpt-4o-mini', // Or another suitable model
+                model: 'llama-3.3-70b-versatile',
                 messages: [{ role: 'user', content: message }],
             }),
         });

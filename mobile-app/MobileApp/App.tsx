@@ -44,16 +44,10 @@ function App(): React.JSX.Element {
     return (
         <PaperProvider theme={theme}>
             <NavigationContainer>
-                <Stack.Navigator initialRouteName="Signup"> {/* Always start at Signup for initial flow */}
-                    <Stack.Screen name="Signup" options={{ headerShown: false }}>
-                        {(props) => <SignupScreen {...props} />} // Pass navigation props
-                    </Stack.Screen>
-                    <Stack.Screen name="Home" options={{ headerShown: false }}>
-                        {(props) => <HomeScreen {...props} touristId={props.route.params?.touristId || ''} />} // Pass touristId from route params
-                    </Stack.Screen>
-                    <Stack.Screen name="TouristSearch" options={{ headerShown: false }}>
-                        {(props) => <TouristSearchScreen {...props} />} // New TouristSearchScreen
-                    </Stack.Screen>
+                <Stack.Navigator initialRouteName="Signup">
+                    <Stack.Screen name="Signup" component={SignupScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="TouristSearch" component={TouristSearchScreen} options={{ headerShown: false }} />
                 </Stack.Navigator>
             </NavigationContainer>
         </PaperProvider>

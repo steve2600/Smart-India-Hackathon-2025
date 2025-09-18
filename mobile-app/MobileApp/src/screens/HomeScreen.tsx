@@ -1,14 +1,13 @@
 import React, { useEffect, useState, useRef } from 'react';
 // import BackgroundFetch from "react-native-background-fetch";
 import { View, Text, StyleSheet, Alert, Platform, StatusBar, Dimensions, Animated } from 'react-native';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute, useIsFocused } from '@react-navigation/native';
 import {
   Button,
   ActivityIndicator,
   useTheme,
   IconButton,
   Surface,
-  Appbar, // Import Appbar
 } from 'react-native-paper';
 import Geolocation from 'react-native-geolocation-service';
 import { request, PERMISSIONS } from 'react-native-permissions';
@@ -17,12 +16,15 @@ import PanicButton from '../components/PanicButton';
 import MapView, { Marker } from 'react-native-maps';
 import { useTranslation } from 'react-i18next';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
 const HomeScreen: React.FC = () => {
   const navigation = useNavigation();
-  const route = useRoute(); // Get route object
-  const { touristId } = route.params as { touristId: string }; // Extract touristId from route params
+  const route = useRoute();
+  const isFocused = useIsFocused();
+  
+  // Extract touristId from route params
+  const { touristId } = route.params as { touristId: string };
   const { t } = useTranslation();
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +35,9 @@ const HomeScreen: React.FC = () => {
   const [remainingTime, setRemainingTime] = useState<string>('Loading...');
   const [geoFencingZones, setGeoFencingZones] = useState<GeoFencingZone[]>([]); // New state for zones
   const theme = useTheme();
+  const mapRef = useRef<MapView>(null); // Ref for MapView
 
   // Animation refs (persist across renders)
-  const pulseAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
 
@@ -51,28 +53,7 @@ const HomeScreen: React.FC = () => {
       duration: 600,
       useNativeDriver: true,
     }).start();
-
-    const startPulse = () => {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.1,
-            duration: 1500,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 1500,
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
-    };
-
-    if (!isLoading && location) {
-      startPulse();
-    }
-  }, [isLoading, location, fadeAnim, slideAnim, pulseAnim]);
+  }, [fadeAnim, slideAnim]);
 
   useEffect(() => {
     const fetchTouristDetails = async () => {
@@ -212,16 +193,43 @@ const HomeScreen: React.FC = () => {
 
     // Foreground location updates (optional, can be combined with background)
     const watchId = Geolocation.watchPosition(
-      (position) => {
+      async (position) => {
+        console.log('Geolocation position received:', position);
         const { latitude, longitude } = position.coords;
         setLocation({ latitude, longitude });
         setError(null);
         if (isLoading) setIsLoading(false);
+
+        // Animate map to current location
+        if (mapRef.current) {
+          mapRef.current.animateToRegion({
+            latitude,
+            longitude,
+            latitudeDelta: 0.005,
+            longitudeDelta: 0.005,
+          }, 1000); // Animation duration in milliseconds
+        }
+
+        // Send location update to backend and get safety score/status
+        try {
+          const response = await updateLocation(touristId, latitude, longitude);
+          if (response?.notification) {
+            Alert.alert('🚨 Geo-fence Alert', response.notification);
+          }
+          if (response?.safetyScore !== undefined) {
+            setSafetyScore(response.safetyScore);
+          }
+          if (response?.newStatus) {
+            setCurrentStatus(response.newStatus);
+          }
+        } catch (apiError) {
+          console.error('Error sending location update to backend:', apiError);
+        }
       },
       (posError) => {
+        console.error('Foreground Geolocation Error:', posError);
         setError(`Location error: ${posError.message}`);
         setIsLoading(false);
-        console.error('Foreground Geolocation Error:', posError);
       },
       { enableHighAccuracy: true, interval: 5000, distanceFilter: 10 }
     );
@@ -249,16 +257,16 @@ const HomeScreen: React.FC = () => {
   };
 
   const getSafetyScoreColor = (score: number) => {
-    if (score >= 8) return '#10B981'; // Green
-    if (score >= 6) return '#F59E0B'; // Amber
-    if (score >= 4) return '#EF4444'; // Red
+    if (score >= 80) return '#10B981'; // Green
+    if (score >= 60) return '#F59E0B'; // Amber
+    if (score >= 40) return '#EF4444'; // Red
     return '#6B7280'; // Gray
   };
 
   const getSafetyScoreLabel = (score: number) => {
-    if (score >= 8) return 'SAFE';
-    if (score >= 6) return 'CAUTION';
-    if (score >= 4) return 'ALERT';
+    if (score >= 80) return 'SAFE';
+    if (score >= 60) return 'CAUTION';
+    if (score >= 40) return 'ALERT';
     return 'DANGER';
   };
 
@@ -299,80 +307,107 @@ const HomeScreen: React.FC = () => {
     }
   };
 
-  const renderLocationContent = () => {
+  const handleRecenterMap = () => {
+    if (mapRef.current && location) {
+      mapRef.current.animateToRegion({
+        latitude: location.latitude,
+        longitude: location.longitude,
+        latitudeDelta: 0.005,
+        longitudeDelta: 0.005,
+      }, 500);
+    }
+  };
+
+  const handlePanicSent = async () => {
+    console.log('handlePanicSent called.');
+    try {
+      const touristDetails = await getTourist(touristId);
+      console.log('Tourist details fetched after panic:', touristDetails);
+      if (touristDetails) {
+        setSafetyScore(touristDetails.safety_score);
+        setCurrentStatus(touristDetails.status);
+        console.log(`Updated safetyScore to ${touristDetails.safety_score} and currentStatus to ${touristDetails.status}`);
+      }
+    } catch (error) {
+      console.error('Error refreshing tourist data after panic:', error);
+    }
+  };
+
+  const handleChatBot = () => {
+    // Navigate to chatbot screen or implement chatbot functionality
+    navigation.navigate('TouristSearch'); // Using existing search screen for now
+  };
+
+  const renderLoadingOverlay = () => {
     if (isLoading) {
       return (
-        <View style={styles.loadingContainer}>
-          <View style={styles.loadingIconContainer}>
-            <ActivityIndicator size="large" color="#6366F1" accessibilityLabel={t('home.acquiring_gps')} />
-            <Text style={styles.loadingEmoji}>🛰️</Text>
-          </View>
-          <Text style={styles.loadingText}>{t('home.acquiring_gps')}</Text>
-          <Text style={styles.loadingSubtext}>{t('home.acquiring_gps_subtext')}</Text>
-        </View>
-      );
-    }
-
-    if (error) {
-      return (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorIcon}>⚠️</Text>
-          <Text style={styles.errorText}>{error}</Text>
-          <Button
-            mode="outlined"
-            onPress={() => {
-              setError(null);
-              setIsLoading(true);
-            }}
-            style={styles.retryButton}
-            labelStyle={styles.retryButtonText}
-            accessibilityLabel={t('home.retry')}
-            accessibilityHint={t('home.retry_hint')}
-          >
-            Try Again
-          </Button>
-        </View>
-      );
-    }
-
-    if (location) {
-      return (
-        <View style={styles.activeContainer}>
-          <Animated.View style={[ 
-            styles.locationIndicator,
-            { transform: [{ scale: pulseAnim }] }
-          ]}>
-            <View style={styles.locationDot}>
-              <Text style={styles.locationIcon}>📍</Text>
+        <View style={styles.loadingOverlay}>
+          <View style={styles.loadingContainer}>
+            <View style={styles.loadingIconContainer}>
+              <ActivityIndicator size="large" color="#6366F1" accessibilityLabel={t('home.acquiring_gps')} />
+              <Text style={styles.loadingEmoji}>🛰️</Text>
             </View>
-          </Animated.View>
+            <Text style={styles.loadingText}>{t('home.acquiring_gps')}</Text>
+            <Text style={styles.loadingSubtext}>{t('home.acquiring_gps_subtext')}</Text>
+          </View>
+        </View>
+      );
+    }
+    return null;
+  };
 
-          <Text style={styles.activeTitle}>{t('home.location_active')}</Text>
-          <Text style={styles.activeSubtitle}>{t('home.safety_monitored')}</Text>
+  const renderErrorOverlay = () => {
+    if (error && !isLoading) {
+      return (
+        <View style={styles.errorOverlay}>
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorIcon}>⚠️</Text>
+            <Text style={styles.errorText}>{error}</Text>
+            <Button
+              mode="outlined"
+              onPress={() => {
+                setError(null);
+                setIsLoading(true);
+              }}
+              style={styles.retryButton}
+              labelStyle={styles.retryButtonText}
+              accessibilityLabel={t('home.retry')}
+              accessibilityHint={t('home.retry_hint')}
+            >
+              Try Again
+            </Button>
+          </View>
+        </View>
+      );
+    }
+    return null;
+  };
 
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#F9FAFB" />
+
+      {/* Card 1: Map Container - Top Half */}
+      <Surface style={styles.mapCard} elevation={4}>
+        <View style={styles.mapContainer}>
           <MapView
+            ref={mapRef}
             provider="google"
             style={styles.map}
             region={{
-              latitude: location.latitude,
-              longitude: location.longitude,
+              latitude: location?.latitude || 37.78825,
+              longitude: location?.longitude || -122.4324,
               latitudeDelta: 0.005,
               longitudeDelta: 0.005,
             }}
-            scrollEnabled={false}
-            zoomEnabled={false}
-            pitchEnabled={false}
-            rotateEnabled={false}
+            showsUserLocation={true}
+            scrollEnabled={true}
+            zoomEnabled={true}
+            pitchEnabled={true}
+            rotateEnabled={true}
             accessibilityLabel={t('home.map_view')}
             accessibilityHint={t('home.map_view_hint')}
           >
-            <Marker
-              coordinate={{
-                latitude: location.latitude,
-                longitude: location.longitude,
-              }}
-              title="Your Location"
-            />
             {geoFencingZones.map((zone) => (
               <MapView.Circle
                 key={zone.id}
@@ -384,266 +419,467 @@ const HomeScreen: React.FC = () => {
             ))}
           </MapView>
 
-          <View style={styles.statusRow}>
-            {currentStatus ? (
-              <View style={[ 
-                styles.statusChip,
-                { backgroundColor: getStatusColor(currentStatus) + '20' }
-              ]}>
-                <Text style={[styles.statusText, { color: getStatusColor(currentStatus) }]}>
-                  🛡️ {currentStatus.toUpperCase()}
-                </Text>
-              </View>
-            ) : (
-              <View style={[styles.statusChip, { backgroundColor: '#6366F120' }]}>
-                <Text style={[styles.statusText, { color: '#6366F1' }]}>
-                  🛡️ MONITORING
-                </Text>
-              </View>
-            )}
+          {/* Loading and Error Overlays */}
+          {renderLoadingOverlay()}
+          {renderErrorOverlay()}
 
-            {safetyScore !== null ? (
-              <Surface style={[ 
-                styles.scoreCard,
-                { borderColor: getSafetyScoreColor(safetyScore) }
-              ]} elevation={3}>
-                <Text style={[styles.scoreLabel, { color: getSafetyScoreColor(safetyScore) }]}>
-                  {getSafetyScoreLabel(safetyScore)}
-                </Text>
-                <Text style={[styles.scoreValue, { color: getSafetyScoreColor(safetyScore) }]}>
-                  {safetyScore}/10
-                </Text>
-              </Surface>
-            ) : (
-              <Surface style={[styles.scoreCard, { borderColor: '#6366F1' }]} elevation={3}>
-                <Text style={[styles.scoreLabel, { color: '#6366F1' }]}>
-                  CALCULATING
-                </Text>
-                <Text style={[styles.scoreValue, { color: '#6366F1' }]}>
-                  --/10
-                </Text>
-              </Surface>
-            )}
-          </View>
-
-          <View style={styles.timerContainer}>
-            <Text style={styles.timerLabel}>Trip Ends In:</Text>
-            <Text style={styles.timerValue}>{remainingTime}</Text>
-            <View style={styles.timerButtons}>
-              <Button
-                mode="outlined"
-                onPress={handleReduceTrip}
-                style={styles.timerButton}
-                labelStyle={styles.timerButtonText}
-                icon="minus"
-                accessibilityLabel={t('home.reduce_trip')}
-                accessibilityHint={t('home.reduce_trip_hint')}
-              >
-                1 Day
-              </Button>
-              <Button
-                mode="outlined"
-                onPress={handleExtendTrip}
-                style={styles.timerButton}
-                labelStyle={styles.timerButtonText}
-                icon="plus"
-                accessibilityLabel={t('home.extend_trip')}
-                accessibilityHint={t('home.extend_trip_hint')}
-              >
-                1 Day
-              </Button>
-            </View>
-          </View>
-        </View>
-      );
-    }
-
-    return null;
-  };
-
-  return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#1F2937" />
-
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>{t('home.title')}</Text>
-        <Text style={styles.headerSubtitle}>{t('home.subtitle')}</Text>
-      </View>
-
-      <Animated.View style={[ 
-        styles.content,
-        {
-          opacity: fadeAnim,
-          transform: [{ translateY: slideAnim }]
-        }
-      ]}>
-        <Surface style={styles.mainCard} elevation={8}>
-          {renderLocationContent()}
-        </Surface>
-
-        <View style={styles.actionsContainer}>
-          <Button
+          {/* Top Right Share Button */}
+          <IconButton
             icon="share-variant-outline"
-            mode="contained"
+            size={24}
+            iconColor="#FFFFFF"
+            style={styles.shareButtonOverlay}
             onPress={handleShareLocation}
-            style={styles.shareButton}
-            labelStyle={styles.shareButtonText}
-            contentStyle={styles.shareButtonContent}
             accessibilityLabel={t('home.share_safety_id')}
             accessibilityHint={t('home.share_safety_id_hint')}
-          >
-            {t('home.share_safety_id')}
-          </Button>
+          />
 
-          <Button
-            icon="magnify"
-            mode="contained"
-            onPress={() => navigation.navigate('TouristSearch')}
-            style={styles.searchButton}
-            labelStyle={styles.searchButtonText}
-            contentStyle={styles.searchButtonContent}
-            accessibilityLabel="Search Touristy Stuff"
-            accessibilityHint="Search for places, activities, and food"
-          >
-            Explore
-          </Button>
+          {/* Bottom Left Timer with Controls */}
+          <View style={styles.timerOverlay}>
+            <View style={styles.timerControls}>
+              <IconButton
+                icon="minus"
+                size={20}
+                iconColor="#6366F1"
+                style={styles.timerControlButton}
+                onPress={handleReduceTrip}
+                accessibilityLabel={t('home.reduce_trip')}
+                accessibilityHint={t('home.reduce_trip_hint')}
+              />
+              <View style={styles.timerContent}>
+                <Text style={styles.timerLabel}>Trip Ends</Text>
+                <Text style={styles.timerValue}>{remainingTime}</Text>
+              </View>
+              <IconButton
+                icon="plus"
+                size={20}
+                iconColor="#6366F1"
+                style={styles.timerControlButton}
+                onPress={handleExtendTrip}
+                accessibilityLabel={t('home.extend_trip')}
+                accessibilityHint={t('home.extend_trip_hint')}
+              />
+            </View>
+          </View>
 
+          {/* Bottom Right Recenter Button */}
           <IconButton
-            icon="information-outline"
+            icon="crosshairs-gps"
             size={24}
-            iconColor="#6B7280"
-            style={styles.infoButton}
-            onPress={() => Alert.alert(t('home.help_alert_title'), t('home.help_alert_message'))}
-            accessibilityLabel={t('home.help_alert_title')}
-            accessibilityHint={t('home.help_alert_hint')}
+            iconColor="#FFFFFF"
+            style={styles.recenterButtonOverlay}
+            onPress={handleRecenterMap}
+            accessibilityLabel="Recenter Map"
+            accessibilityHint="Recenter map to your current location"
           />
         </View>
+      </Surface>
 
-        <View style={styles.panicWrapper}>
-          <PanicButton touristId={touristId} />
-        </View>
-      </Animated.View>
+      {/* Bottom Section with Two Cards */}
+      <View style={styles.bottomCardsContainer}>
+        {/* Card 2: Status Card - Bottom Left */}
+        <Surface style={styles.statusCard} elevation={4}>
+          <View style={styles.statusCardContent}>
+            <Text style={styles.cardHeading}>STATUS</Text>
+            
+            {/* Top Half: Safety Score */}
+            <View style={styles.statusTopHalf}>
+              {safetyScore !== null ? (
+                <Surface style={[ 
+                  styles.scoreCard,
+                  { borderColor: getSafetyScoreColor(safetyScore) }
+                ]} elevation={2}>
+                  <Text style={[styles.scoreLabel, { color: getSafetyScoreColor(safetyScore) }]}>
+                    {getSafetyScoreLabel(safetyScore)}
+                  </Text>
+                  <Text style={[styles.scoreValue, { color: getSafetyScoreColor(safetyScore) }]}>
+                    {safetyScore}/100
+                  </Text>
+                </Surface>
+              ) : (
+                <Surface style={[styles.scoreCard, { borderColor: '#6366F1' }]} elevation={2}>
+                  <Text style={[styles.scoreLabel, { color: '#6366F1' }]}>
+                    CALCULATING
+                  </Text>
+                  <Text style={[styles.scoreValue, { color: '#6366F1' }]}>
+                    --/100
+                  </Text>
+                </Surface>
+              )}
+            </View>
+
+            {/* Bottom Half: Current Status */}
+            <View style={styles.statusBottomHalf}>
+              {currentStatus ? (
+                <View style={[ 
+                  styles.statusChip,
+                  { backgroundColor: getStatusColor(currentStatus) + '20' }
+                ]}>
+                  <Text style={[styles.statusText, { color: getStatusColor(currentStatus) }]}>
+                    🛡️ {currentStatus.toUpperCase()}
+                  </Text>
+                </View>
+              ) : (
+                <View style={[styles.statusChip, { backgroundColor: '#6366F120' }]}>
+                  <Text style={[styles.statusText, { color: '#6366F1' }]}>
+                    🛡️ MONITORING
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </Surface>
+
+        {/* Card 3: Help Card - Bottom Right */}
+        <Surface style={styles.helpCard} elevation={4}>
+          <View style={styles.helpCardContent}>
+            <Text style={styles.cardHeading}>HELP</Text>
+            
+            {/* Top Half: Panic Button (Integrated) */}
+            <View style={styles.helpTopHalf}>
+              <View style={styles.integratedPanicContainer}>
+                {isFocused && <PanicButton
+                  touristId={touristId}
+                  onPanicSent={handlePanicSent}
+                  style={styles.integratedPanicButton}
+                />}
+              </View>
+            </View>
+
+            {/* Bottom Half: Chat Button */}
+            <View style={styles.helpBottomHalf}>
+              <IconButton
+                icon="message-outline"
+                size={36}
+                iconColor="#10B981"
+                style={styles.chatBotButton}
+                onPress={handleChatBot}
+                accessibilityLabel="Open Chatbot"
+                accessibilityHint="Open chatbot for assistance"
+              />
+              <Text style={styles.chatText}>CHAT</Text>
+            </View>
+          </View>
+        </Surface>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
-  header: {
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
-    paddingBottom: 30,
-    paddingHorizontal: 24,
-    backgroundColor: '#1F2937',
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
+  container: { 
+    flex: 1, 
+    backgroundColor: '#F9FAFB',
+    padding: 12,
+  },
+
+  // Card 1: Map Container - takes top half of screen
+  mapCard: {
+    flex: 1,
+    marginBottom: 12,
+    borderRadius: 16,
+    elevation: 4,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
   },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    textAlign: 'center',
+  mapContainer: {
+    flex: 1,
+    position: 'relative',
+    borderRadius: 16,
+    overflow: 'hidden',
   },
-  headerSubtitle: {
-    fontSize: 16,
-    color: '#D1D5DB',
-    textAlign: 'center',
-    marginTop: 4,
-    fontWeight: '400',
-  },
-  content: { flex: 1, paddingHorizontal: 20, paddingTop: 24 },
-  mainCard: {
-    borderRadius: 24,
-    paddingVertical: 32,
-    paddingHorizontal: 24,
-    backgroundColor: '#FFFFFF',
-    marginBottom: 24,
-  },
-  loadingContainer: { alignItems: 'center', paddingVertical: 20 },
-  loadingIconContainer: {
-    width: 80, height: 80, borderRadius: 40, backgroundColor: '#F3F4F6',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 20, position: 'relative',
-  },
-  loadingEmoji: { fontSize: 32, position: 'absolute' },
-  loadingText: { fontSize: 18, fontWeight: '600', color: '#1F2937', marginBottom: 8 },
-  loadingSubtext: { fontSize: 14, color: '#6B7280' },
-  errorContainer: { alignItems: 'center', paddingVertical: 20 },
-  errorIcon: { fontSize: 48, marginBottom: 16 },
-  errorText: {
-    fontSize: 16, color: '#EF4444', textAlign: 'center',
-    marginBottom: 20, lineHeight: 24,
-  },
-  retryButton: { borderColor: '#EF4444', borderWidth: 2, borderRadius: 12 },
-  retryButtonText: { color: '#EF4444', fontWeight: '600' },
-  activeContainer: { alignItems: 'center' },
-  locationIndicator: { marginBottom: 20 },
-  locationDot: {
-    width: 80, height: 80, borderRadius: 40, backgroundColor: '#10B981',
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#10B981', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
-  },
-  locationIcon: { fontSize: 32 },
-  activeTitle: { fontSize: 24, fontWeight: '700', color: '#1F2937', marginBottom: 8 },
-  activeSubtitle: { fontSize: 16, color: '#6B7280', marginBottom: 24, textAlign: 'center' },
   map: {
     width: '100%',
-    height: 200,
-    borderRadius: 16,
-    marginBottom: 24,
+    height: '100%',
   },
-  coordsContainer: {
-    flexDirection: 'row', justifyContent: 'space-around', width: '100%', marginBottom: 16, gap: 12,
+
+  // Overlays on Map
+  loadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
   },
-  coordCard: {
-    flex: 1, paddingVertical: 16, paddingHorizontal: 16, borderRadius: 16,
-    backgroundColor: '#F9FAFB', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB',
+  errorOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
   },
-  coordLabel: { fontSize: 10, fontWeight: '600', color: '#6B7280', letterSpacing: 1, marginBottom: 4 },
-  coordValue: { fontSize: 16, fontWeight: '700', color: '#1F2937' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, width: '100%' },
-  statusChip: { paddingVertical: 6, paddingHorizontal: 16, borderRadius: 20 },
-  statusText: { fontSize: 14, fontWeight: '700' },
-  scoreCard: {
-    borderWidth: 2, borderRadius: 12, paddingVertical: 8,
-    paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center',
+  loadingContainer: { 
+    alignItems: 'center', 
+    paddingVertical: 20 
   },
-  scoreLabel: { fontSize: 12, fontWeight: '700', marginBottom: 4 },
-  scoreValue: { fontSize: 16, fontWeight: '800' },
-  timerContainer: {
-    marginTop: 24, alignItems: 'center', paddingVertical: 16,
-    backgroundColor: '#F9FAFB', borderRadius: 16, borderWidth: 1, borderColor: '#E5E7EB',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1, shadowRadius: 4, elevation: 2,
+  loadingIconContainer: {
+    width: 80, 
+    height: 80, 
+    borderRadius: 40, 
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    marginBottom: 20, 
+    position: 'relative',
+  },
+  loadingEmoji: { 
+    fontSize: 32, 
+    position: 'absolute' 
+  },
+  loadingText: { 
+    fontSize: 18, 
+    fontWeight: '600', 
+    color: '#1F2937', 
+    marginBottom: 8 
+  },
+  loadingSubtext: { 
+    fontSize: 14, 
+    color: '#6B7280' 
+  },
+  errorContainer: { 
+    alignItems: 'center', 
+    paddingVertical: 20 
+  },
+  errorIcon: { 
+    fontSize: 48, 
+    marginBottom: 16 
+  },
+  errorText: {
+    fontSize: 16, 
+    color: '#EF4444', 
+    textAlign: 'center',
+    marginBottom: 20, 
+    lineHeight: 24,
+  },
+  retryButton: { 
+    borderColor: '#EF4444', 
+    borderWidth: 2, 
+    borderRadius: 12 
+  },
+  retryButtonText: { 
+    color: '#EF4444', 
+    fontWeight: '600' 
+  },
+
+  // Share Button Overlay (Top Right)
+  shareButtonOverlay: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    backgroundColor: '#6366F1',
+    borderRadius: 28,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+    zIndex: 100,
+  },
+
+  // Recenter Button Overlay (Bottom Right of Map)
+  recenterButtonOverlay: {
+    position: 'absolute',
+    bottom: 16,
+    right: 16,
+    backgroundColor: '#6366F1',
+    borderRadius: 28,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+    zIndex: 100,
+  },
+
+  // Timer Overlay (Bottom Left of Map)
+  timerOverlay: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    zIndex: 200,
+  },
+  timerControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 24,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  timerControlButton: {
+    backgroundColor: 'transparent',
+    margin: 0,
+  },
+  timerContent: {
+    alignItems: 'center',
+    paddingHorizontal: 12,
   },
   timerLabel: {
-    fontSize: 14, fontWeight: '600', color: '#6B7280', marginBottom: 8,
-    textTransform: 'uppercase', letterSpacing: 0.5,
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
-  timerValue: { fontSize: 28, fontWeight: '800', color: '#1F2937', marginBottom: 16 },
-  timerButtons: { flexDirection: 'row', gap: 12 },
-  timerButton: { borderRadius: 12, borderColor: '#6366F1', borderWidth: 1, paddingHorizontal: 8 },
-  timerButtonText: { color: '#6366F1', fontWeight: '600', fontSize: 14 },
-  actionsContainer: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 4, marginBottom: 24,
+  timerValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#1F2937',
+    marginTop: 2,
   },
-  shareButton: {
-    flex: 1, borderRadius: 16, backgroundColor: '#6366F1', marginRight: 12,
+
+  // Bottom Cards Container
+  bottomCardsContainer: {
+    flexDirection: 'row',
+    height: height * 0.35, // Roughly 35% of screen height
+    gap: 12,
   },
-  shareButtonContent: { paddingVertical: 8 },
-  shareButtonText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
-  infoButton: { backgroundColor: '#F3F4F6', borderRadius: 12 },
-  panicWrapper: { alignItems: 'center', marginTop: 16 },
-  searchButton: {
-    flex: 1, borderRadius: 16, backgroundColor: '#10B981', // A different color for distinction
+
+  // Card 2: Status Card
+  statusCard: {
+    flex: 1,
+    borderRadius: 16,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    backgroundColor: '#FFFFFF',
   },
-  searchButtonContent: { paddingVertical: 8 },
-  searchButtonText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
+  statusCardContent: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  statusTopHalf: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  statusBottomHalf: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  // Card 3: Help Card
+  helpCard: {
+    flex: 1,
+    borderRadius: 16,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    backgroundColor: '#FFFFFF',
+  },
+  helpCardContent: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  helpTopHalf: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  helpBottomHalf: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+
+  // Common Card Elements
+  cardHeading: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#6B7280',
+    textAlign: 'center',
+    marginBottom: 8,
+    letterSpacing: 1,
+  },
+
+  // Status Elements
+  statusChip: { 
+    paddingVertical: 6, 
+    paddingHorizontal: 12, 
+    borderRadius: 20,
+    minWidth: 100,
+  },
+  statusText: { 
+    fontSize: 10, 
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  scoreCard: {
+    borderWidth: 2, 
+    borderRadius: 12, 
+    paddingVertical: 8,
+    paddingHorizontal: 12, 
+    alignItems: 'center',
+    minWidth: 80,
+  },
+  scoreLabel: { 
+    fontSize: 8, 
+    fontWeight: '700', 
+    marginBottom: 2,
+    textAlign: 'center',
+  },
+  scoreValue: { 
+    fontSize: 14, 
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+
+  // Help Elements - Integrated Panic Button
+  integratedPanicContainer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: '100%',
+    height: '100%',
+  },
+  integratedPanicButton: {
+    // This style will be passed to PanicButton to override its floating styles
+    position: 'relative',
+    bottom: 'auto',
+    right: 'auto',
+    margin: 0,
+    // You may need to adjust these based on your PanicButton component's implementation
+  },
+
+  // Help Elements - Chat Button
+  chatBotButton: {
+    backgroundColor: '#10B98120',
+    borderRadius: 24,
+    width: 48,
+    height: 48,
+    marginBottom: 4,
+  },
+  chatText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#10B981',
+    textAlign: 'center',
+  },
 });
 
+// Export as default
 export default HomeScreen;

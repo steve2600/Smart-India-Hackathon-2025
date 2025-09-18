@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../database');
 const { v4: uuidv4 } = require('uuid');
-const fetch = require('node-fetch');
+const { default: fetch } = require('node-fetch');
 
 
 const MAX_SPEED_THRESHOLD_MPS = 70;
@@ -71,7 +71,7 @@ const verifyDigitalId = (id) => {
 };
 
 router.post('/register', (req, res) => {
-  const { name, passport_aadhaar, emergency_contact, trip_itinerary, trip_start_date, trip_end_date } = req.body;
+  const { name, passport_aadhaar, emergency_contact, trip_itinerary, trip_start_date, trip_end_date, latitude, longitude } = req.body;
   if (!name || !passport_aadhaar || !emergency_contact) {
     return res.status(400).json({ error: 'All fields are required.' });
   }
@@ -79,20 +79,30 @@ router.post('/register', (req, res) => {
     return res.status(400).json({ error: 'Digital ID verification failed.' });
   }
   const db = getDb();
-  const id = uuidv4();
-  const last_location_update = Date.now();
-  const safety_score = calculateSafetyScore('Safe');
-  db.run(
-    `INSERT INTO tourists (id, name, passport_aadhaar, emergency_contact, status, last_location_update, safety_score, trip_itinerary, trip_start_date, trip_end_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, name, passport_aadhaar, emergency_contact, 'Safe', last_location_update, safety_score, trip_itinerary || null, trip_start_date || null, trip_end_date || null],
-    function (err) {
-      if (err) {
-        console.error('Error during registration:', err.message);
-        return res.status(500).json({ error: 'Could not register tourist.', details: err.message });
-      }
-      res.status(201).json({ message: 'Tourist registered successfully.', touristId: id });
+  db.get('SELECT id FROM tourists WHERE passport_aadhaar = ?', [passport_aadhaar], (err, row) => {
+    if (err) {
+      console.error('Error checking for existing tourist:', err.message);
+      return res.status(500).json({ error: 'Database error.', details: err.message });
     }
-  );
+    if (row) {
+      return res.status(409).json({ error: 'A tourist with this Passport/Aadhaar number is already registered.' });
+    }
+
+    const id = uuidv4();
+    const last_location_update = Date.now();
+    const safety_score = calculateSafetyScore('Safe');
+    db.run(
+      `INSERT INTO tourists (id, name, passport_aadhaar, emergency_contact, status, last_location_update, safety_score, trip_itinerary, trip_start_date, trip_end_date, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, name, passport_aadhaar, emergency_contact, 'Safe', last_location_update, safety_score, trip_itinerary || null, trip_start_date || null, trip_end_date || null, latitude || null, longitude || null],
+      function (err) {
+        if (err) {
+          console.error('Error during registration:', err.message);
+          return res.status(500).json({ error: 'Could not register tourist.', details: err.message });
+        }
+        res.status(201).json({ message: 'Tourist registered successfully.', touristId: id });
+      }
+    );
+  });
 });
 
 router.post('/panic', (req, res) => {
@@ -111,7 +121,7 @@ router.post('/panic', (req, res) => {
         return res.status(500).json({ error: 'Could not log panic alert.', details: err.message });
       }
       const newStatus = 'Panic';
-      const safety_score = calculateSafetyScore(newStatus);
+      const safety_score = 0; // Set safety score to 0 on panic
       db.run(
         `UPDATE tourists SET status = ?, last_location_update = ?, latitude = ?, longitude = ?, safety_score = ? WHERE id = ?`,
         [newStatus, timestamp, latitude, longitude, safety_score, touristId],

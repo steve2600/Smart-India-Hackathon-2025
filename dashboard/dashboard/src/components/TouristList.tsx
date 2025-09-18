@@ -153,6 +153,7 @@ const TouristList: React.FC<TouristListProps> = ({ tourists, onViewOnMap, select
                             <TableCell>Emergency Contact</TableCell>
                             <TableCell>Last Update</TableCell>
                             <TableCell>Trip End</TableCell>
+                            <TableCell>Actions</TableCell>
                             <TableCell>Map</TableCell>
                         </TableRow>
                     </TableHead>
@@ -181,13 +182,24 @@ const TouristList: React.FC<TouristListProps> = ({ tourists, onViewOnMap, select
                                     )}
                                 </TableCell>
                                 <TableCell>
-                                    {tourist.latitude !== undefined && tourist.longitude !== undefined && (
+                                    {tourist.latitude !== undefined && tourist.longitude !== undefined ? (
                                         <Button
                                             variant="outlined"
                                             size="small"
-                                            onClick={() => onViewOnMap(tourist.latitude!, tourist.longitude!)}
+                                            onClick={() => {
+                                                console.log('View button clicked for tourist:', tourist.name);
+                                                onViewOnMap(tourist.latitude!, tourist.longitude!)
+                                            }}
                                         >
                                             View
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            variant="outlined"
+                                            size="small"
+                                            disabled
+                                        >
+                                            No Location
                                         </Button>
                                     )}
                                 </TableCell>

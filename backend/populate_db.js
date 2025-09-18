@@ -26,7 +26,16 @@ const locationsInIndia = [
     { city: 'Shimla', lat: 31.1048, lon: 77.1734 },
     { city: 'Manali', lat: 32.2432, lon: 77.1892 },
     { city: 'Rishikesh', lat: 30.0869, lon: 78.2676 },
-    { city: 'Darjeeling', lat: 27.0360, lon: 88.2627 }
+    { city: 'Darjeeling', lat: 27.0360, lon: 88.2627 },
+    // North-East India locations
+    { city: 'Guwahati', lat: 26.1445, lon: 91.7362 },
+    { city: 'Shillong', lat: 25.5788, lon: 91.8933 },
+    { city: 'Imphal', lat: 24.8170, lon: 93.9532 },
+    { city: 'Kohima', lat: 25.6750, lon: 94.1000 },
+    { city: 'Aizawl', lat: 23.7271, lon: 92.7176 },
+    { city: 'Agartala', lat: 23.8315, lon: 91.2868 },
+    { city: 'Gangtok', lat: 27.3389, lon: 88.6065 },
+    { city: 'Itanagar', lat: 27.0620, lon: 93.6167 }
 ];
 
 const statuses = [
@@ -51,7 +60,7 @@ const db = new sqlite3.Database(DB_PATH, (err) => {
 });
 
 const insertTourist = (tourist) => {
-    const sql = `INSERT INTO tourists (id, name, passport_aadhaar, emergency_contact, status, last_location_update, latitude, longitude, safety_score, trip_itinerary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const sql = `INSERT INTO tourists (id, name, passport_aadhaar, emergency_contact, status, last_location_update, latitude, longitude, safety_score, trip_itinerary, trip_start_date, trip_end_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
     db.run(sql, Object.values(tourist), function (err) {
         if (err) {
             return console.error(`Error inserting ${tourist.name}:`, err.message);
@@ -78,17 +87,23 @@ for (let i = 0; i < NUM_TOURISTS_TO_ADD; i++) {
     
     const statusInfo = getRandomItem(statuses);
 
+    const now = Date.now();
+    const tripStartDate = now - Math.floor(Math.random() * 30 * 24 * 60 * 60 * 1000); // Random date within last 30 days
+    const tripEndDate = now + Math.floor(Math.random() * 30 * 24 * 60 * 60 * 1000); // Random date within next 30 days
+
     const newTourist = {
         id: uuidv4(),
         name: name,
         passport_aadhaar: `DUMMY${Math.floor(100000 + Math.random() * 900000)}`,
         emergency_contact: `+91987654321${i}`,
         status: statusInfo.status,
-        last_location_update: Date.now() - Math.floor(Math.random() * 600000), // Updated within last 10 mins
+        last_location_update: now - Math.floor(Math.random() * 600000), // Updated within last 10 mins
         latitude: location.lat + (Math.random() - 0.5) * 0.05, // Smaller jitter for denser clusters
         longitude: location.lon + (Math.random() - 0.5) * 0.05,
         safety_score: statusInfo.score,
-        trip_itinerary: `Visiting ${location.city}`
+        trip_itinerary: `Visiting ${location.city}`,
+        trip_start_date: tripStartDate,
+        trip_end_date: tripEndDate
     };
 
     insertTourist(newTourist);
